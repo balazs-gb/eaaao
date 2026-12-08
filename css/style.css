@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .project-card .card-title { max-width: 80%; }
 .card-meta { position: absolute; left: 3.4rem; bottom: 3.1rem; margin: 0; font-size: 2rem; font-weight: 600; }
 
-.new-card { padding: 3.9rem 3.2rem; border: 0.4rem dashed var(--light); }
+.new-card { display: flex; align-items: flex-start; padding: 3.9rem 3.2rem; border: 0.4rem dashed var(--light); }
 .new-card .card-title { font-weight: 700; }
 
 .kebab { position: absolute; top: 3.8rem; right: 2rem; width: 4rem; height: 5rem; display: grid; place-items: center; }
