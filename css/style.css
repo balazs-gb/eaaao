@@ -1,0 +1,96 @@
+/* Designed at 1920px wide. 1rem = 10 design pixels, and everything scales
+   with the window, so at 1920px it matches your design exactly.
+   To use your exact colors, paste your hex codes below. */
+:root {
+  --navy: #263449;
+  --light: #dadada;
+  --danger: #ff8f86;
+}
+/* Swap 'Outfit' for your real font here (and in the <link> in index.html) */
+body { font-family: 'Outfit', system-ui, sans-serif; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: calc(100vw / 192); }
+body {
+  margin: 0; min-height: 100vh; background: var(--navy); color: var(--light);
+  font-size: 2rem; -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+:focus-visible { outline: 0.3rem solid var(--light); outline-offset: 0.5rem; }
+
+.screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+
+/* ---- Sign in ---- */
+.signin { justify-content: center; padding-bottom: 9rem; }
+.brand { text-align: center; }
+.logo { margin: 0; font-size: 20rem; font-weight: 900; line-height: 1; letter-spacing: -0.01em; }
+.tagline { margin: 0; font-size: 4rem; font-weight: 600; line-height: 1.2; }
+.signin-actions { position: relative; margin-top: 13.5rem; }
+.btn-primary {
+  width: 36.1rem; height: 6.9rem; border-radius: 1.6rem;
+  background: var(--light); color: var(--navy); font-size: 4rem; font-weight: 700;
+}
+.btn-primary:disabled { opacity: 0.7; cursor: default; }
+.form-error {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  width: 70rem; margin: 2rem 0 0; text-align: center; font-size: 2rem; color: var(--danger);
+}
+
+/* ---- Projects ---- */
+.projects { justify-content: flex-start; padding: 10.3rem 4rem 8rem; }
+.page-title {
+  margin: 0 0 12.9rem; font-size: 8.2rem; font-weight: 900; line-height: 1;
+  letter-spacing: -0.01em; text-align: center;
+}
+.card-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 5.4rem; max-width: 160rem; }
+.card { position: relative; width: 47.2rem; height: 39.1rem; border-radius: 4rem; text-align: left; }
+.card-title { margin: 0; font-size: 4rem; font-weight: 800; line-height: 1; overflow-wrap: anywhere; }
+
+.project-card {
+  padding: 4.3rem 3.4rem; background: var(--light); color: var(--navy);
+  cursor: pointer; transition: transform 0.15s ease;
+}
+.project-card:hover { transform: translateY(-0.4rem); }
+.project-card .card-title { max-width: 80%; }
+.card-meta { position: absolute; left: 3.4rem; bottom: 3.1rem; margin: 0; font-size: 2rem; font-weight: 600; }
+
+.new-card { padding: 3.9rem 3.2rem; border: 0.4rem dashed var(--light); }
+.new-card .card-title { font-weight: 700; }
+
+.kebab { position: absolute; top: 3.8rem; right: 2rem; width: 4rem; height: 5rem; display: grid; place-items: center; }
+.kebab svg { width: 1rem; height: 3.8rem; fill: var(--navy); }
+
+.menu {
+  position: absolute; top: 9rem; right: 2.4rem; z-index: 5; min-width: 20rem; padding: 0.8rem;
+  background: var(--navy); color: var(--light); border-radius: 1.6rem;
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.35);
+}
+.menu[hidden] { display: none; }
+.menu-item { display: block; width: 100%; padding: 1.2rem 1.6rem; border-radius: 1rem; text-align: left; font-size: 2.2rem; font-weight: 600; }
+.menu-item:hover { background: rgba(255, 255, 255, 0.1); }
+.menu-item.danger { color: var(--danger); }
+
+/* ---- Project page placeholder ---- */
+.project { padding: 4rem; }
+.back { align-self: flex-start; font-size: 2.4rem; font-weight: 700; margin-bottom: 4rem; }
+.placeholder { font-size: 2.4rem; opacity: 0.7; }
+
+/* ---- Phone / narrow screens (own layout, tune once you have a mobile design) ---- */
+@media (max-width: 900px) {
+  html { font-size: 10px; }
+  .logo { font-size: 8rem; }
+  .tagline { font-size: 2rem; padding: 0 2rem; text-align: center; }
+  .signin-actions { margin-top: 6rem; }
+  .btn-primary { width: 28rem; height: 5.6rem; font-size: 2.4rem; }
+  .form-error { width: 90vw; font-size: 1.6rem; }
+  .projects { padding: 4rem 2rem; }
+  .page-title { font-size: 4.4rem; margin-bottom: 4rem; }
+  .card-grid { width: 100%; gap: 2rem; }
+  .card { width: 100%; max-width: 44rem; height: 20rem; }
+  .card-title { font-size: 2.8rem; }
+  .project-card { padding: 2.4rem; }
+  .new-card { padding: 2.2rem; }
+  .card-meta { left: 2.4rem; bottom: 2rem; font-size: 1.6rem; }
+  .kebab { top: 1.4rem; right: 1rem; }
+  .menu { top: 6rem; }
+}
