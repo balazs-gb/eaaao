@@ -1,24 +1,18 @@
-/* Designed at 1920px wide. 1rem = 10 design pixels, and everything scales
-   with the window, so at 1920px it matches your design exactly.
-   To use your exact colors, paste your hex codes below. */
-:root {
-  --navy: #263449;
-  --light: #dadada;
-  --danger: #ff8f86;
-}
-/* Swap 'Outfit' for your real font here (and in the <link> in index.html) */
+/* Desktop is designed at 1920px wide: 1rem = 10 design pixels, scaling with the window.
+   Phones (<=900px) use your 390px mobile designs the same way. Paste exact hex codes here. */
+:root { --navy: #263449; --light: #dadada; --dark: #1c2539; --red: #c8102e; --danger: #ff8f86; }
 body { font-family: 'Outfit', system-ui, sans-serif; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { font-size: calc(100vw / 192); }
-body {
-  margin: 0; min-height: 100vh; background: var(--navy); color: var(--light);
-  font-size: 2rem; -webkit-font-smoothing: antialiased;
-}
-button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+body { margin: 0; min-height: 100vh; background: var(--navy); color: var(--light); font-size: 2rem; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+a { color: inherit; text-decoration: none; }
+[hidden] { display: none !important; }
 :focus-visible { outline: 0.3rem solid var(--light); outline-offset: 0.5rem; }
-
 .screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+.ico { width: 3.6rem; height: 3.6rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.dots { width: 1rem; height: 3.8rem; fill: currentColor; }
 
 /* ---- Sign in ---- */
 .signin { justify-content: center; padding-bottom: 9rem; }
@@ -26,71 +20,168 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .logo { margin: 0; font-size: 20rem; font-weight: 900; line-height: 1; letter-spacing: -0.01em; }
 .tagline { margin: 0; font-size: 4rem; font-weight: 600; line-height: 1.2; }
 .signin-actions { position: relative; margin-top: 13.5rem; }
-.btn-primary {
-  width: 36.1rem; height: 6.9rem; border-radius: 1.6rem;
-  background: var(--light); color: var(--navy); font-size: 4rem; font-weight: 700;
-}
+.btn-primary { width: 36.1rem; height: 6.9rem; border-radius: 1.6rem; background: var(--light); color: var(--navy); font-size: 4rem; font-weight: 700; }
 .btn-primary:disabled { opacity: 0.7; cursor: default; }
-.form-error {
-  position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
-  width: 70rem; margin: 2rem 0 0; text-align: center; font-size: 2rem; color: var(--danger);
-}
+.form-error { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: 70rem; max-width: 100vw; margin: 2rem 0 0; text-align: center; font-size: 2rem; color: var(--danger); }
 
 /* ---- Projects ---- */
 .projects { justify-content: flex-start; padding: 10.3rem 4rem 8rem; }
-.page-title {
-  margin: 0 0 12.9rem; font-size: 8.2rem; font-weight: 900; line-height: 1;
-  letter-spacing: -0.01em; text-align: center;
-}
+.page-title { margin: 0 0 12.9rem; font-size: 8.2rem; font-weight: 900; line-height: 1; letter-spacing: -0.01em; text-align: center; }
 .card-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 5.4rem; max-width: 160rem; }
 .card { position: relative; width: 47.2rem; height: 39.1rem; border-radius: 4rem; text-align: left; }
 .card-title { margin: 0; font-size: 4rem; font-weight: 800; line-height: 1; overflow-wrap: anywhere; }
-
-.project-card {
-  padding: 4.3rem 3.4rem; background: var(--light); color: var(--navy);
-  cursor: pointer; transition: transform 0.15s ease;
-}
+.project-card { z-index: 1; padding: 4.3rem 3.4rem; background: var(--light); color: var(--navy); cursor: pointer; transition: transform 0.15s ease; }
+.project-card:has(.menu:not([hidden])) { z-index: 10; }
 .project-card:hover { transform: translateY(-0.4rem); }
 .project-card .card-title { max-width: 80%; }
 .card-meta { position: absolute; left: 3.4rem; bottom: 3.1rem; margin: 0; font-size: 2rem; font-weight: 600; }
-
 .new-card { display: flex; align-items: flex-start; padding: 3.9rem 3.2rem; border: 0.4rem dashed var(--light); }
 .new-card .card-title { font-weight: 700; }
+.kebab { position: absolute; top: 3.8rem; right: 2rem; width: 4rem; height: 5rem; display: grid; place-items: center; color: var(--navy); }
 
-.kebab { position: absolute; top: 3.8rem; right: 2rem; width: 4rem; height: 5rem; display: grid; place-items: center; }
-.kebab svg { width: 1rem; height: 3.8rem; fill: var(--navy); }
+.menu { position: absolute; z-index: 20; background: #fff; color: var(--navy); box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.3); }
+.menu-item { display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; font-weight: 800; }
+.menu-item.danger { color: var(--red); }
+.project-card .menu { left: 45.7rem; top: 1.9rem; width: 31.6rem; padding: 1.6rem 2.9rem; border-radius: 4rem; }
+.project-card .menu-item { height: 6rem; font-size: 4rem; }
+.menu.small { right: 1.4rem; top: 6.2rem; width: 22rem; padding: 1rem 2rem; border-radius: 2.4rem; }
+.menu.small .menu-item { height: 4.6rem; font-size: 2.6rem; }
+.menu.small .ico { width: 2.6rem; height: 2.6rem; }
 
-.menu {
-  position: absolute; top: 9rem; right: 2.4rem; z-index: 5; min-width: 20rem; padding: 0.8rem;
-  background: var(--navy); color: var(--light); border-radius: 1.6rem;
-  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.35);
-}
-.menu[hidden] { display: none; }
-.menu-item { display: block; width: 100%; padding: 1.2rem 1.6rem; border-radius: 1rem; text-align: left; font-size: 2.2rem; font-weight: 600; }
-.menu-item:hover { background: rgba(255, 255, 255, 0.1); }
-.menu-item.danger { color: var(--danger); }
+/* ---- Project page: header ---- */
+.project { display: block; }
+.phead { position: relative; height: 13rem; padding-top: 5rem; }
+.back-d { position: absolute; left: 8rem; top: 5rem; height: 4.2rem; display: flex; align-items: center; gap: 0.4rem; font-size: 2rem; font-weight: 800; }
+.back-d .ico { width: 2.2rem; height: 2.2rem; }
+.tabs { width: 100rem; margin: 0 auto; display: flex; justify-content: space-between; }
+.tab { display: block; height: 4.2rem; line-height: 3.8rem; padding: 0 0.8rem; margin: 0 -0.8rem; border: 0.2rem solid transparent; border-radius: 0.8rem; font-size: 3.4rem; font-weight: 500; }
+.tab.active { border-color: var(--light); }
+.mhead { display: none; }
+.tab-body { width: 100rem; margin: 0 auto; max-width: 100%; }
+[data-tab=overview] .tab-body { padding-top: 4.3rem; }
+[data-tab=tasks] .tab-body { padding-top: 6.2rem; }
+[data-tab=docs] .tab-body, [data-tab=data] .tab-body, [data-tab=storage] .tab-body { padding-top: 7.7rem; }
+.tab-body { padding-bottom: 8rem; }
 
-/* ---- Project page placeholder ---- */
-.project { padding: 4rem; }
-.back { align-self: flex-start; font-size: 2.4rem; font-weight: 700; margin-bottom: 4rem; }
-.placeholder { font-size: 2.4rem; opacity: 0.7; }
+/* ---- Overview ---- */
+.ov-title { margin: 0; text-align: center; font-size: 4rem; font-weight: 700; line-height: 1; }
+.dates { display: flex; justify-content: center; gap: 14.6rem; margin-top: 4.6rem; font-size: 2rem; font-weight: 500; line-height: 2.4rem; }
+.date-btn { font-weight: 500; text-align: left; }
+.ongoing { margin-top: 5.9rem; padding: 1.6rem 1.6rem 2.7rem; background: var(--light); color: var(--navy); border-radius: 2rem; }
+.ongoing h2 { margin: 0 0 3.1rem; font-size: 3rem; font-weight: 700; line-height: 3.3rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 2rem; min-height: 3.5rem; }
+.chip { width: 15.1rem; height: 3.5rem; padding: 0 0.8rem; line-height: 3.5rem; text-align: center; border-radius: 1rem; background: #b8b8b8; font-size: 2rem; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lists { display: grid; grid-template-columns: 48.8rem 1fr; margin-top: 2.1rem; padding: 0 1.6rem; }
+.lists h2 { margin: 0 0 0.4rem; font-size: 3rem; font-weight: 700; line-height: 3.3rem; }
+.lists a { display: block; font-size: 2rem; line-height: 3.2rem; width: fit-content; }
+.lists a:hover { text-decoration: underline; }
 
-/* ---- Phone / narrow screens (own layout, tune once you have a mobile design) ---- */
+/* ---- Tasks ---- */
+.board { display: flex; justify-content: center; gap: 1.4rem; }
+.col-wrap { width: 32.4rem; }
+.col-wrap h2 { margin: 0 0 2.2rem; text-align: center; font-size: 4rem; font-weight: 800; line-height: 4rem; }
+.col { min-height: 58.2rem; padding: 1.2rem; border-radius: 4rem; display: flex; flex-direction: column; gap: 1.2rem; }
+.col.todo { background: #dedfc5; }
+.col.progress { background: #dedede; }
+.col.done { background: #c4dcd0; }
+.task { min-height: 7.7rem; padding: 1.2rem 1.3rem; background: #fff; color: var(--navy); border-radius: 2rem; font-size: 2rem; font-weight: 600; line-height: 2.4rem; overflow-wrap: anywhere; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.task-gap { flex: none; border-radius: 2rem; background: rgba(38, 52, 73, 0.08); }
+.new-task { height: 7.8rem; padding: 1rem 1.3rem; border: 0.4rem dashed #fff; border-radius: 2rem; color: var(--navy); text-align: left; font-size: 2rem; font-weight: 600; }
+.ghost { position: fixed; z-index: 300; margin: 0; pointer-events: none; transform: rotate(-4deg); box-shadow: 0 1.4rem 3.2rem rgba(0, 0, 0, 0.35); cursor: grabbing; }
+body.dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+
+/* ---- Documentation / Data / Storage ---- */
+.list, .storage { display: grid; grid-template-columns: repeat(3, 30rem); gap: 5rem; justify-content: center; }
+.item-new { height: 7.8rem; border: 0.2rem dashed var(--light); border-radius: 1.2rem; font-size: 2.8rem; font-weight: 700; }
+.item { position: relative; height: 7.7rem; padding: 0 5.5rem 0 2.2rem; display: flex; align-items: center; background: var(--dark); border-radius: 1.6rem; font-size: 2.8rem; font-weight: 700; cursor: pointer; }
+.item span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kebab-i { position: absolute; right: 1.2rem; top: 0; bottom: 0; width: 3rem; display: grid; place-items: center; }
+.kebab-i .dots { width: 0.9rem; height: 3.4rem; }
+.add-tile { height: 30rem; border: 0.3rem dashed var(--dark); border-radius: 1.8rem; font-size: 2rem; }
+
+/* ---- Popup dialog ---- */
+.overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(12, 18, 28, 0.7); }
+.dialog { width: 52rem; max-width: 92vw; padding: 3.6rem; border-radius: 3rem; background: #fff; color: var(--navy); }
+.dialog h2 { margin: 0 0 1.6rem; font-size: 3.4rem; font-weight: 800; line-height: 1.1; }
+.dialog p { margin: 0 0 2rem; font-size: 2.2rem; line-height: 1.3; }
+.field { width: 100%; height: 6rem; padding: 0 1.6rem; border: 0.3rem solid var(--navy); border-radius: 1.6rem; font: inherit; font-size: 2.4rem; color: var(--navy); background: transparent; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 1.2rem; margin-top: 2.8rem; }
+.btn-ghost, .btn-solid { height: 5.6rem; padding: 0 2.8rem; border-radius: 1.6rem; font-size: 2.2rem; font-weight: 700; }
+.btn-ghost { color: var(--navy); }
+.btn-solid { background: var(--navy); color: var(--light); }
+.btn-solid.danger { background: var(--red); color: #fff; }
+
+/* ---- Phone (your 390px designs: 1rem = 10 design px) ---- */
 @media (max-width: 900px) {
-  html { font-size: 10px; }
-  .logo { font-size: 8rem; }
-  .tagline { font-size: 2rem; padding: 0 2rem; text-align: center; }
-  .signin-actions { margin-top: 6rem; }
-  .btn-primary { width: 28rem; height: 5.6rem; font-size: 2.4rem; }
-  .form-error { width: 90vw; font-size: 1.6rem; }
-  .projects { padding: 4rem 2rem; }
-  .page-title { font-size: 4.4rem; margin-bottom: 4rem; }
-  .card-grid { width: 100%; gap: 2rem; }
-  .card { width: 100%; max-width: 44rem; height: 20rem; }
-  .card-title { font-size: 2.8rem; }
-  .project-card { padding: 2.4rem; }
-  .new-card { padding: 2.2rem; }
-  .card-meta { left: 2.4rem; bottom: 2rem; font-size: 1.6rem; }
-  .kebab { top: 1.4rem; right: 1rem; }
-  .menu { top: 6rem; }
+  html { font-size: min(calc(100vw / 39), 12.5px); }
+  .ico { width: 2.2rem; height: 2.2rem; }
+  .signin { justify-content: flex-start; padding: 18.8rem 0 0; }
+  .logo { font-size: 9.7rem; }
+  .tagline { font-size: 1.9rem; }
+  .signin-actions { margin-top: 14.9rem; }
+  .btn-primary { width: 17.8rem; height: 3.4rem; border-radius: 0.8rem; font-size: 2rem; }
+  .form-error { width: 90vw; font-size: 1.5rem; margin-top: 1.2rem; }
+
+  .projects { padding: 9.3rem 4.5rem 6rem; }
+  .page-title { font-size: 4.1rem; margin-bottom: 5.5rem; }
+  .card-grid { width: 100%; gap: 3.3rem; }
+  .card { width: 100%; height: 24.8rem; border-radius: 3rem; }
+  .card-title { font-size: 2.6rem; }
+  .project-card { padding: 2.7rem 2.2rem; }
+  .new-card { padding: 2.4rem 2.2rem; height: 25rem; border-width: 0.3rem; }
+  .card-meta { left: 2.2rem; bottom: 1.9rem; font-size: 1.2rem; }
+  .kebab { top: 2rem; right: 1rem; width: 3rem; height: 4rem; }
+  .dots { width: 0.6rem; height: 2.4rem; }
+  .project-card .menu { left: auto; right: 2.2rem; top: 6.6rem; width: 17rem; padding: 1.2rem 1.6rem; border-radius: 2.4rem; }
+  .project-card .menu-item { height: 3.2rem; font-size: 1.9rem; }
+  .menu .ico { width: 2rem; height: 2rem; }
+  .menu.small { right: 1rem; top: 5.6rem; width: 15rem; padding: 0.8rem 1.4rem; border-radius: 2rem; }
+  .menu.small .menu-item { height: 3.4rem; font-size: 1.8rem; }
+
+  .phead { height: auto; padding: 0; }
+  .tabs, .back-d { display: none; }
+  .mhead { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 2.4rem 2.7rem 0 3rem; }
+  .back-m { grid-column: 1; display: flex; align-items: center; gap: 0.6rem; height: 3.4rem; opacity: 0.5; }
+  .back-m.home { opacity: 1; font-size: 1.8rem; font-weight: 800; }
+  .back-m.home .ico { width: 2rem; height: 2rem; }
+  .mname { text-align: right; font-size: 2.6rem; font-weight: 700; opacity: 0.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mtitle { grid-column: 1; margin: 3.2rem 0 0; font-size: 2.8rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  .kebab-m { grid-column: 2; grid-row: 2; margin-top: 3.2rem; width: 3rem; height: 4rem; display: grid; place-items: center; }
+  .kebab-m .dots { width: 1.2rem; height: 3.8rem; }
+  .tabmenu { position: absolute; z-index: 20; right: 2.7rem; top: 8.5rem; width: 18.4rem; padding: 1rem; background: #fff; border-radius: 2.4rem; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.3); }
+  .mi { display: block; padding: 1.2rem 1.5rem; border-radius: 2rem; color: var(--navy); font-size: 2rem; font-weight: 700; }
+  .mi.active { background: #c3d3ea; }
+
+  .tab-body { width: auto; padding: 0 2.9rem 6rem !important; }
+  [data-tab=overview] .tab-body { padding: 4.3rem 2.5rem 6rem !important; }
+  [data-tab=tasks] .tab-body { padding: 7.3rem 3.3rem 6rem !important; }
+  [data-tab=docs] .tab-body, [data-tab=data] .tab-body, [data-tab=storage] .tab-body { padding: 5.5rem 2.9rem 6rem !important; }
+  .ov-title { display: none; }
+  .dates { flex-direction: column; align-items: flex-start; gap: 0; margin-top: 0; font-size: 1.2rem; line-height: 1.6rem; }
+  .ongoing { margin-top: 1.9rem; padding: 1.2rem 1.9rem 2.7rem; border-radius: 3rem; }
+  .ongoing h2 { margin-bottom: 2.8rem; text-align: center; font-size: 2.8rem; line-height: 3rem; }
+  .chips { flex-direction: column; gap: 1rem; }
+  .chip { width: 100%; font-size: 1.8rem; }
+  .lists { grid-template-columns: 1fr; gap: 4rem; margin-top: 4.8rem; padding: 0 1.9rem; }
+  .lists h2 { font-size: 2.6rem; }
+  .lists a { font-size: 1.8rem; }
+
+  .board { flex-direction: column; align-items: center; gap: 0; }
+  .col-wrap { width: 100%; }
+  .col-wrap + .col-wrap { margin-top: 6.9rem; }
+  .col-wrap h2 { font-size: 3.6rem; margin-bottom: 2.2rem; }
+  .col { border-radius: 3rem; }
+  .task, .new-task, .task-gap { border-radius: 1.6rem; }
+  .task, .new-task { font-size: 1.7rem; }
+
+  .list, .storage { grid-template-columns: 1fr; gap: 5.1rem; }
+  .item-new { height: 8.6rem; border-radius: 1.6rem; font-size: 2.8rem; }
+  .item { height: 8.4rem; border-radius: 2rem; padding-left: 2.4rem; font-size: 2.8rem; }
+  .add-tile { height: 11.4rem; border-radius: 2.4rem; font-size: 2rem; border-width: 0.3rem; }
+
+  .dialog { width: 34rem; padding: 2.4rem; border-radius: 2.4rem; }
+  .dialog h2 { font-size: 2.4rem; }
+  .dialog p { font-size: 1.6rem; }
+  .field { height: 4.6rem; font-size: 1.8rem; border-radius: 1.2rem; }
+  .btn-ghost, .btn-solid { height: 4.4rem; padding: 0 1.8rem; font-size: 1.6rem; border-radius: 1.2rem; }
 }
