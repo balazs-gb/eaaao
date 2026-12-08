@@ -1,6 +1,6 @@
 // Service worker: makes the app installable and loadable offline.
 // Bump CACHE when you want every device to drop old files.
-const CACHE = 'eaaao-v1';
+const CACHE = 'eaaao-v2';
 const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css',
   'js/app.js', 'js/auth.js', 'js/drive.js', 'js/config.js',
   'icons/icon-192.png', 'icons/icon-512.png'];
