@@ -56,3 +56,10 @@ export function writeJson(name, data) {
   queue = p.catch(() => {});
   return p;
 }
+
+export async function deleteFile(name) {
+  const id = await findId(name);
+  if (!id) return;
+  await authFetch(`${API}/files/${id}`, { method: 'DELETE' });
+  delete ids[name];
+}
