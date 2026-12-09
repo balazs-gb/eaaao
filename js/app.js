@@ -40,6 +40,7 @@ function dialog({ title, message = '', value = null, ok = 'OK', danger = false, 
       ${extra ? `<button type="button" class="btn-solid danger" data-r="extra">${esc(extra)}</button>` : ''}
       <button type="button" class="btn-solid ${danger ? 'danger' : ''}" data-r="ok">${esc(ok)}</button></div></div>`;
     document.body.append(el);
+    const t0 = Date.now();
     const input = el.querySelector('input');
     (input || el.querySelector('[data-r=ok]')).focus();
     input?.select();
@@ -54,6 +55,7 @@ function dialog({ title, message = '', value = null, ok = 'OK', danger = false, 
     };
     document.addEventListener('keydown', onKey);
     el.addEventListener('click', (e) => {
+      if (Date.now() - t0 < 450) return;
       const r = e.target.closest('[data-r]')?.dataset.r;
       if (r) done(r); else if (e.target === el) done('cancel');
     });
@@ -172,16 +174,14 @@ const BODY = {
 function renderProject(p, tab) {
   const d = state.pdata[p.id];
   const link = (k, l, cls) => `<a class="${cls}${k === tab ? ' active' : ''}" href="#/project/${p.id}/${k}">${l}</a>`;
-  const home = tab === 'overview';
   app.innerHTML = `<section class="screen project" data-tab="${tab}">
     <header class="phead">
       <a class="back-d" href="#">${ICON.arrow}PROJECTS</a>
       <nav class="tabs">${TABS.map(([k, l]) => link(k, l, 'tab')).join('')}</nav>
       <div class="mhead">
-        <a class="back-m${home ? ' home' : ''}" href="${home ? '#' : `#/project/${p.id}/overview`}" aria-label="Back">${ICON.arrow}${home ? '<span>PROJECTS</span>' : ''}</a>
-        ${home ? '' : `<span class="mname">${esc(p.name)}</span>`}
-        <h1 class="mtitle">${home ? esc(p.name) : TABS.find((t) => t[0] === tab)[1].toUpperCase()}</h1>
-        <button class="kebab-m" type="button" aria-label="Menu" data-kebab>${DOTS}</button>
+        <div class="mtop"><a class="back-m" href="#" aria-label="Back to projects">${ICON.arrow}</a><span class="mname">${esc(p.name)}</span></div>
+        <div class="mbar"><h1 class="mtitle">${TABS.find((t) => t[0] === tab)[1].toUpperCase()}</h1>
+        <button class="kebab-m" type="button" aria-label="Menu" data-kebab>${DOTS}</button></div>
         <div class="tabmenu" hidden>${TABS.map(([k, l]) => link(k, l, 'mi')).join('')}</div>
       </div></header>
     <div class="tab-body">${BODY[tab](p, d)}</div></section>`;
@@ -259,7 +259,7 @@ function initDrag(p) {
       if (!drag) return;
       drag.ghost.style.left = `${x - drag.offX}px`;
       drag.ghost.style.top = `${y - drag.offY}px`;
-      const col = document.elementFromPoint(x, y)?.closest('.col');
+      const col = document.elementFromPoint(x, y)?.closest('.col-wrap')?.querySelector('.col');
       if (!col) return;
       const ref = [...col.querySelectorAll('.task:not([hidden])')].find((c) => {
         const b = c.getBoundingClientRect();
@@ -279,6 +279,7 @@ function initDrag(p) {
       document.body.append(drag.ghost);
       card.after(drag.gap);
       card.hidden = true;
+      navigator.vibrate?.(12);
       document.body.classList.add('dragging');
       scroller = setInterval(() => { scrollBy(0, y < 90 ? -14 : y > innerHeight - 90 ? 14 : 0); update(); }, 16);
       update();
@@ -305,6 +306,7 @@ function initDrag(p) {
         if (ev.type === 'pointerup') editTask(p, card.dataset.id);
         return;
       }
+      if (ev.type === 'pointerup' && Math.hypot(x - sx, y - sy) < 10) { cleanup(); editTask(p, card.dataset.id); return; }
       const col = drag.gap.closest('.col');
       const kids = col ? [...col.children] : [];
       const idx = kids.slice(0, kids.indexOf(drag.gap)).filter((c) => c.classList.contains('task')).length;

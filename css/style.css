@@ -1,7 +1,7 @@
 /* Desktop is designed at 1920px wide: 1rem = 10 design pixels, scaling with the window.
    Phones (<=900px) use your 390px mobile designs the same way. Paste exact hex codes here. */
 :root { --navy: #263449; --light: #dadada; --dark: #1c2539; --red: #c8102e; --danger: #ff8f86; }
-body { font-family: 'Outfit', system-ui, sans-serif; }
+body { font-family: 'Gabarito', system-ui, sans-serif; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { font-size: calc(100vw / 192); }
@@ -80,7 +80,7 @@ a { color: inherit; text-decoration: none; }
 .board { display: flex; justify-content: center; gap: 1.4rem; }
 .col-wrap { width: 32.4rem; }
 .col-wrap h2 { margin: 0 0 2.2rem; text-align: center; font-size: 4rem; font-weight: 800; line-height: 4rem; }
-.col { min-height: 58.2rem; padding: 1.2rem; border-radius: 4rem; display: flex; flex-direction: column; gap: 1.2rem; }
+.col { min-height: 12rem; padding: 1.2rem; border-radius: 4rem; display: flex; flex-direction: column; gap: 1.2rem; }
 .col.todo { background: #dedfc5; }
 .col.progress { background: #dedede; }
 .col.done { background: #c4dcd0; }
@@ -140,13 +140,13 @@ body.dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; 
 
   .phead { height: auto; padding: 0; }
   .tabs, .back-d { display: none; }
-  .mhead { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 2.4rem 2.7rem 0 3rem; }
-  .back-m { grid-column: 1; display: flex; align-items: center; gap: 0.6rem; height: 3.4rem; opacity: 0.5; }
-  .back-m.home { opacity: 1; font-size: 1.8rem; font-weight: 800; }
-  .back-m.home .ico { width: 2rem; height: 2rem; }
-  .mname { text-align: right; font-size: 2.6rem; font-weight: 700; opacity: 0.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mtitle { grid-column: 1; margin: 3.2rem 0 0; font-size: 2.8rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
-  .kebab-m { grid-column: 2; grid-row: 2; margin-top: 3.2rem; width: 3rem; height: 4rem; display: grid; place-items: center; }
+  .mhead { position: relative; display: block; padding: 2.4rem 2.7rem 0 3rem; }
+  .mtop { display: flex; align-items: center; gap: 1.6rem; height: 3.4rem; }
+  .back-m { flex: none; display: flex; opacity: 0.5; }
+  .mname { flex: 1; min-width: 0; text-align: right; font-size: 2.6rem; font-weight: 700; opacity: 0.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mbar { display: flex; align-items: center; gap: 1.6rem; margin-top: 3.2rem; }
+  .mtitle { margin: 0; min-width: 0; font-size: 2.8rem; font-weight: 800; line-height: 1.2; }
+  .kebab-m { flex: none; margin-left: auto; width: 3rem; height: 4rem; display: grid; place-items: center; }
   .kebab-m .dots { width: 1.2rem; height: 3.8rem; }
   .tabmenu { position: absolute; z-index: 20; right: 2.7rem; top: 8.5rem; width: 18.4rem; padding: 1rem; background: #fff; border-radius: 2.4rem; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.3); }
   .mi { display: block; padding: 1.2rem 1.5rem; border-radius: 2rem; color: var(--navy); font-size: 2rem; font-weight: 700; }
