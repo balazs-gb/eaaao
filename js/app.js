@@ -1,9 +1,12 @@
 import { signIn } from './auth.js';
 import { readJson, writeJson, deleteFile } from './drive.js';
+import { mountDoc, mountSheet } from './editors.js';
 
 const app = document.getElementById('app');
 const FILE = 'projects.json';
 const state = { email: null, projects: [], pdata: {} };
+let active = null; // the open document / data editor
+document.addEventListener('visibilitychange', () => { if (document.hidden) active?.flush(); });
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documentation'], ['data', 'Data'], ['storage', 'Storage']];
 const COLS = [['todo', 'To Do'], ['progress', 'In Progress'], ['done', 'Done']];
 const blank = () => ({ tasks: [], docs: [], data: [], finish: '' });
@@ -161,8 +164,8 @@ const BODY = {
     <div class="ongoing"><h2>Current ongoing tasks:</h2><div class="chips">
       ${d.tasks.filter((t) => t.status === 'progress').map((t) => `<a class="chip" href="#/project/${p.id}/tasks">${esc(t.text)}</a>`).join('')}</div></div>
     <div class="lists">
-      <div><h2>Documentation:</h2>${d.docs.map((i) => `<a href="#/project/${p.id}/docs">${esc(i.name)}</a>`).join('')}</div>
-      <div><h2>Data:</h2>${d.data.map((i) => `<a href="#/project/${p.id}/data">${esc(i.name)}</a>`).join('')}</div></div>`,
+      <div><h2>Documentation:</h2>${d.docs.map((i) => `<a href="#/project/${p.id}/docs/${i.id}">${esc(i.name)}</a>`).join('')}</div>
+      <div><h2>Data:</h2>${d.data.map((i) => `<a href="#/project/${p.id}/data/${i.id}">${esc(i.name)}</a>`).join('')}</div></div>`,
   tasks: (p, d) => `<div class="board">${COLS.map(([k, l]) => `<section class="col-wrap"><h2>${l}</h2>
     <div class="col ${k}" data-status="${k}">${d.tasks.filter((t) => t.status === k).map((t) => `<div class="task" data-id="${t.id}">${esc(t.text)}</div>`).join('')}
     ${k === 'todo' ? '<button class="new-task" type="button" data-new="tasks">New task</button>' : ''}</div></section>`).join('')}</div>`,
@@ -171,7 +174,7 @@ const BODY = {
   storage: () => `<div class="storage"><button class="add-tile" type="button" data-new="storage">Add New</button></div>`,
 };
 
-function renderProject(p, tab) {
+function renderProject(p, tab, item = null) {
   const d = state.pdata[p.id];
   const link = (k, l, cls) => `<a class="${cls}${k === tab ? ' active' : ''}" href="#/project/${p.id}/${k}">${l}</a>`;
   app.innerHTML = `<section class="screen project" data-tab="${tab}">
@@ -179,13 +182,24 @@ function renderProject(p, tab) {
       <a class="back-d" href="#">${ICON.arrow}PROJECTS</a>
       <nav class="tabs">${TABS.map(([k, l]) => link(k, l, 'tab')).join('')}</nav>
       <div class="mhead">
-        <div class="mtop"><a class="back-m" href="#" aria-label="Back to projects">${ICON.arrow}</a><span class="mname">${esc(p.name)}</span></div>
+        <div class="mtop"><a class="back-m" href="${tab === 'overview' ? '#' : `#/project/${p.id}/overview`}" aria-label="Back">${ICON.arrow}</a><span class="mname">${esc(p.name)}</span></div>
         <div class="mbar"><h1 class="mtitle">${TABS.find((t) => t[0] === tab)[1].toUpperCase()}</h1>
         <button class="kebab-m" type="button" aria-label="Menu" data-kebab>${DOTS}</button></div>
         <div class="tabmenu" hidden>${TABS.map(([k, l]) => link(k, l, 'mi')).join('')}</div>
       </div></header>
-    <div class="tab-body">${BODY[tab](p, d)}</div></section>`;
+    <div class="tab-body">${item ? '<div class="editor"></div>' : (tab === 'overview' ? '' : `<h1 class="ov-title">${esc(p.name)}</h1>`) + BODY[tab](p, d)}</div></section>`;
   if (tab === 'tasks') initDrag(p);
+  if (item) {
+    active = (tab === 'docs' ? mountDoc : mountSheet)(app.querySelector('.editor'), item, {
+      save: () => save(p),
+      rename: async () => {
+        const r = await dialog({ title: 'Rename', value: item.name, ok: 'Save' });
+        if (!r?.value) return null;
+        item.name = r.value;
+        return r.value;
+      },
+    });
+  }
 }
 
 async function newItem(p, kind) {
@@ -328,7 +342,7 @@ app.addEventListener('click', (e) => {
   const t = e.target;
   const kebab = t.closest('[data-kebab]');
   if (kebab) {
-    const menu = kebab.parentElement.querySelector('.menu,.tabmenu');
+    const menu = kebab.closest('.mhead, .project-card, .item').querySelector('.menu,.tabmenu');
     const wasHidden = menu.hidden;
     closeMenus();
     menu.hidden = !wasHidden;
@@ -352,7 +366,7 @@ app.addEventListener('click', (e) => {
   if (nw === 'docs' || nw === 'data') return newItem(proj, nw);
   if (nw === 'storage') return dialog({ title: 'Storage', message: 'File uploads are coming in the next step.' });
   if (t.closest('[data-finish]')) return editFinish(proj);
-  if (t.closest('.item')) return dialog({ title: 'Editor', message: 'Editing documents and data comes in the next step.' });
+  if (ctx?.classList.contains('item')) { location.hash = `#/project/${pid}/${ctx.dataset.kind}/${ctx.dataset.id}`; return; }
   if (ctx?.classList.contains('project-card')) location.hash = `#/project/${ctx.dataset.id}`;
 });
 app.addEventListener('keydown', (e) => {
@@ -361,8 +375,9 @@ app.addEventListener('keydown', (e) => {
 
 /* ---------- router ---------- */
 async function route() {
+  if (active) { const old = active; active = null; await old.flush(); old.destroy(); }
   if (!state.email) return renderSignIn();
-  const m = location.hash.match(/^#\/project\/([^/]+)(?:\/(\w+))?$/);
+  const m = location.hash.match(/^#\/project\/([^/]+)(?:\/(\w+))?(?:\/([\w-]+))?$/);
   if (!m) return renderProjects();
   const p = state.projects.find((x) => x.id === m[1]);
   if (!p) { location.hash = ''; return; }
@@ -372,7 +387,9 @@ async function route() {
     console.error(err);
     return toSignIn('Could not load the project. Please sign in again.');
   }
-  renderProject(p, TABS.some((t) => t[0] === m[2]) ? m[2] : 'overview');
+  const tab = TABS.some((t) => t[0] === m[2]) ? m[2] : 'overview';
+  const item = (tab === 'docs' || tab === 'data') && m[3] ? state.pdata[p.id][tab].find((x) => x.id === m[3]) : null;
+  renderProject(p, tab, item);
 }
 window.addEventListener('hashchange', route);
 route();

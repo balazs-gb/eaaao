@@ -1,6 +1,6 @@
 /* Desktop is designed at 1920px wide: 1rem = 10 design pixels, scaling with the window.
    Phones (<=900px) use your 390px mobile designs the same way. Paste exact hex codes here. */
-:root { --navy: #263449; --light: #dadada; --dark: #1c2539; --red: #c8102e; --danger: #ff8f86; }
+:root { --navy: #263449; --light: #dadada; --dark: #1c2539; --red: #c8102e; --danger: #ff8f86; --fk: 0.15rem; --sk: 0.1rem; }
 body { font-family: 'Gabarito', system-ui, sans-serif; }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -58,10 +58,10 @@ a { color: inherit; text-decoration: none; }
 .tab.active { border-color: var(--light); }
 .mhead { display: none; }
 .tab-body { width: 100rem; margin: 0 auto; max-width: 100%; }
-[data-tab=overview] .tab-body { padding-top: 4.3rem; }
-[data-tab=tasks] .tab-body { padding-top: 6.2rem; }
-[data-tab=docs] .tab-body, [data-tab=data] .tab-body, [data-tab=storage] .tab-body { padding-top: 7.7rem; }
-.tab-body { padding-bottom: 8rem; }
+.tab-body { padding: 4.3rem 0 8rem; }
+.list { margin-top: 9.7rem; }
+.storage { margin-top: 8.9rem; }
+.board { margin-top: 6.2rem; }
 
 /* ---- Overview ---- */
 .ov-title { margin: 0; text-align: center; font-size: 4rem; font-weight: 700; line-height: 1; }
@@ -111,9 +111,55 @@ body.dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; 
 .btn-solid { background: var(--navy); color: var(--light); }
 .btn-solid.danger { background: var(--red); color: #fff; }
 
+/* ---- Editors ---- */
+.ed-head { display: flex; align-items: flex-start; margin-top: -0.4rem; }
+.ed-title { margin: 0; font-size: 4.8rem; font-weight: 700; line-height: 5rem; cursor: text; overflow-wrap: anywhere; }
+.ed-status { margin: 0.2rem 0 0 1.2rem; font-size: 1.6rem; opacity: 0.55; white-space: nowrap; }
+.ed-actions { margin-left: auto; display: flex; gap: 6rem; padding-top: 1.4rem; font-size: 2rem; font-weight: 500; }
+.toolbar { display: flex; align-items: center; gap: 5.5rem; height: 3.6rem; margin: 4.8rem 0 1.7rem; }
+.tg { position: relative; display: flex; align-items: center; gap: 1.4rem; flex: none; }
+.tg button { display: flex; align-items: center; justify-content: center; min-width: 2.8rem; height: 3.6rem; border-radius: 0.6rem; font-size: 2.2rem; font-weight: 700; }
+.tg button.on { background: rgba(255, 255, 255, 0.18); }
+.tg small { margin-left: 0.2rem; font-size: 1rem; }
+.tb-i { font-style: italic; font-weight: 500 !important; }
+.tb-u { text-decoration: underline; }
+.tb-ico { width: 2.6rem; height: 2.6rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tb-ico circle, .tb-ico text { fill: currentColor; stroke: none; }
+.size { width: 3.2rem; height: 2.8rem; padding: 0; text-align: center; border: 0.2rem solid var(--light); border-radius: 0.6rem; background: transparent; color: inherit; font: inherit; font-size: 1.8rem; font-weight: 600; }
+.sw { display: flex; align-items: center; gap: 0.6rem; font-size: 1.8rem; font-weight: 700; }
+.sw input { width: 2.2rem; height: 2.2rem; padding: 0; border: 0; background: none; cursor: pointer; }
+.sw input::-webkit-color-swatch-wrapper { padding: 0; }
+.sw input::-webkit-color-swatch { border: 0; border-radius: 0.6rem; }
+.tb-menu { position: fixed; z-index: 30; display: flex; gap: 0.4rem; padding: 0.6rem; background: #fff; color: var(--navy); border-radius: 1.2rem; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.3); }
+.tb-menu[hidden] { display: none; }
+.doc-page { min-height: 75rem; padding: 2rem 1.9rem 6rem; background: #fff; color: #000; border-radius: 3rem; font-size: calc(var(--fs, 18) * var(--fk)); line-height: 1.35; font-weight: 500; outline: none; overflow-wrap: anywhere; }
+.doc-page:empty::before { content: 'Start typing…'; opacity: 0.4; }
+.sheet-wrap { position: relative; height: max(40rem, calc(100vh - 34rem)); overflow: auto; background: #fff; color: #202124; border-radius: 3rem 3rem 0 0; outline: none; }
+.sheet { width: calc(3.2rem + 26 * 9.6rem); border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.sheet th { position: sticky; z-index: 2; background: #f8f9fa; color: #5f6368; font-size: 1.2rem; font-weight: 500; border-right: 0.1rem solid #e2e3e3; border-bottom: 0.1rem solid #e2e3e3; }
+.sheet thead th { top: 0; height: 2.4rem; }
+.sheet tbody th { left: 0; z-index: 1; }
+.sheet .corner { left: 0; top: 0; z-index: 3; }
+.sheet thead th:first-child, .sheet tbody th { width: 3.2rem; }
+.sheet td { height: 2.8rem; padding: 0 0.4rem; border-right: 0.1rem solid #e2e3e3; border-bottom: 0.1rem solid #e2e3e3; font-size: calc(18 * var(--sk)); line-height: 2.7rem; white-space: nowrap; overflow: hidden; cursor: cell; user-select: none; -webkit-user-select: none; scroll-margin: 2.4rem 3.2rem; }
+.sheet td.in { background-image: linear-gradient(rgba(26, 115, 232, 0.14), rgba(26, 115, 232, 0.14)); }
+.sheet td.act { outline: 0.2rem solid #1a73e8; outline-offset: -0.2rem; }
+.cell-edit { position: absolute; z-index: 5; margin: 0; padding: 0 0.4rem; border: 0.2rem solid #1a73e8; outline: none; background: #fff; color: #000; font-family: inherit; }
+.cell-edit[hidden] { display: none; }
+
 /* ---- Phone (your 390px designs: 1rem = 10 design px) ---- */
 @media (max-width: 900px) {
-  html { font-size: min(calc(100vw / 39), 12.5px); }
+  html { font-size: min(calc(100vw / 39), 12.5px); --fk: 0.1rem; --sk: 0.08rem; }
+  .list, .storage, .board { margin-top: 0; }
+  .ed-title { font-size: 2.6rem; line-height: 3rem; }
+  .ed-actions { order: 3; width: 100%; margin: 1rem 0 0; gap: 2.4rem; padding-top: 0; font-size: 1.8rem; }
+  .ed-head { flex-wrap: wrap; }
+  .toolbar { gap: 2.2rem; margin: 1.6rem 0 1.2rem; overflow-x: auto; overflow-y: hidden; }
+  .tg button { min-width: 3.4rem; }
+  .doc-page { min-height: 55rem; padding: 1.6rem 1.4rem 5rem; border-radius: 2rem; }
+  .sheet-wrap { height: calc(100vh - 30rem); border-radius: 2rem 2rem 0 0; }
+  .sheet { width: calc(3.2rem + 26 * 8.4rem); }
+  .sheet td { height: 3.4rem; line-height: 3.3rem; }
   .ico { width: 2.2rem; height: 2.2rem; }
   .signin { justify-content: flex-start; padding: 18.8rem 0 0; }
   .logo { font-size: 9.7rem; }
