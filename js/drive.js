@@ -4,7 +4,7 @@ const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const ids = {}; // file name -> Drive file id
 
-async function authFetch(url, options = {}) {
+export async function authFetch(url, options = {}) {
   const token = await getToken();
   const res = await fetch(url, {
     ...options,

@@ -1,10 +1,11 @@
 import { signIn } from './auth.js';
 import { readJson, writeJson, deleteFile } from './drive.js';
 import { mountDoc, mountSheet } from './editors.js';
+import { createFolder, createDoc, createSheet, loadDoc, saveDoc, loadSheet, saveSheet, renameFile, trashFile } from './google.js';
 
 const app = document.getElementById('app');
 const FILE = 'projects.json';
-const state = { email: null, projects: [], pdata: {} };
+const state = { email: null, root: null, projects: [], pdata: {} };
 let active = null; // the open document / data editor
 document.addEventListener('visibilitychange', () => { if (document.hidden) active?.flush(); });
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documentation'], ['data', 'Data'], ['storage', 'Storage']];
@@ -71,7 +72,7 @@ async function save(p, withData = true) {
   if (p) p.modified = new Date().toISOString();
   try {
     if (p && withData) await writeJson(`p-${p.id}.json`, state.pdata[p.id]);
-    await writeJson(FILE, { version: 1, projects: state.projects });
+    await writeJson(FILE, { version: 1, root: state.root, projects: state.projects });
   } catch (err) {
     console.error(err);
     toSignIn('Could not save to Google Drive. Please sign in again.');
@@ -93,7 +94,9 @@ async function onSignIn(e) {
   btn.textContent = 'Signing in…';
   try {
     state.email = await signIn();
-    state.projects = (await readJson(FILE, { version: 1, projects: [] })).projects || [];
+    const data = await readJson(FILE, { version: 1, projects: [] });
+    state.root = data.root || null;
+    state.projects = data.projects || [];
     route();
   } catch (err) {
     console.error(err);
@@ -130,6 +133,7 @@ async function renameProject(p) {
   const r = await dialog({ title: 'Rename project', value: p.name, ok: 'Save' });
   if (!r?.value || r.value === p.name) return;
   p.name = r.value;
+  if (p.folderId) renameFile(p.folderId, p.name).catch(console.error);
   renderProjects();
   save(p, false);
 }
@@ -146,6 +150,7 @@ async function deleteProject(p) {
   if (!r) return;
   state.projects = state.projects.filter((x) => x.id !== p.id);
   delete state.pdata[p.id];
+  if (p.folderId) trashFile(p.folderId).catch(console.error);
   renderProjects();
   save(null);
   deleteFile(`p-${p.id}.json`).catch(console.error);
@@ -190,23 +195,59 @@ function renderProject(p, tab, item = null) {
     <div class="tab-body">${item ? '<div class="editor"></div>' : (tab === 'overview' ? '' : `<h1 class="ov-title">${esc(p.name)}</h1>`) + BODY[tab](p, d)}</div></section>`;
   if (tab === 'tasks') initDrag(p);
   if (item) {
-    active = (tab === 'docs' ? mountDoc : mountSheet)(app.querySelector('.editor'), item, {
-      save: () => save(p),
+    const docs = tab === 'docs';
+    active = (docs ? mountDoc : mountSheet)(app.querySelector('.editor'), item, {
+      size: item.size,
+      load: () => (docs ? loadDoc(item.fileId) : loadSheet(item.fileId)),
+      save: async (payload) => {
+        if (docs) { await saveDoc(item.fileId, payload.html, payload.size); item.size = payload.size; }
+        else await saveSheet(item.fileId, payload);
+        await save(p);
+      },
       rename: async () => {
         const r = await dialog({ title: 'Rename', value: item.name, ok: 'Save' });
         if (!r?.value) return null;
         item.name = r.value;
+        renameFile(item.fileId, item.name).catch(console.error);
         return r.value;
       },
     });
   }
 }
 
+async function projectFolder(p) {
+  if (!state.root) state.root = await createFolder('EAAAO');
+  if (!p.folderId) p.folderId = await createFolder(p.name, state.root);
+  await save(null);
+  return p.folderId;
+}
+const fileError = () => dialog({ title: 'Could not create the file', message: 'Check that the Google Docs API and Google Sheets API are enabled in your Google Cloud project, then sign in again.' });
 async function newItem(p, kind) {
   const r = await dialog({ title: kind === 'docs' ? 'New document' : 'New data', value: '', ok: 'Create' });
   if (!r?.value) return;
-  state.pdata[p.id][kind].push({ id: uid(), name: r.value, content: '' });
+  try {
+    const folder = await projectFolder(p);
+    const fileId = kind === 'docs' ? await createDoc(r.value, folder) : await createSheet(r.value, folder);
+    state.pdata[p.id][kind].push({ id: uid(), name: r.value, fileId });
+  } catch (err) { console.error(err); return fileError(); }
   route(); save(p);
+}
+// items made before the real files existed get a Google file the first time they are opened
+async function ensureFile(p, kind, item) {
+  if (item.fileId) return;
+  const folder = await projectFolder(p);
+  if (kind === 'docs') item.fileId = await createDoc(item.name, folder, item.content || '', item.size || 18);
+  else {
+    item.fileId = await createSheet(item.name, folder);
+    const cells = {};
+    for (const [k, x] of Object.entries(item.cells || {})) {
+      const m = /^([A-Z]+)(\d+)$/.exec(k);
+      if (m) cells[`${+m[2] - 1},${[...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1}`] = x;
+    }
+    if (Object.keys(cells).length) await saveSheet(item.fileId, { sheetId: 0, R: 100, C: 26, cells, merges: [], colw: {}, rowh: {} });
+  }
+  delete item.content; delete item.cells;
+  await save(p);
 }
 async function itemAction(p, kind, id, act) {
   const list = state.pdata[p.id][kind];
@@ -215,10 +256,12 @@ async function itemAction(p, kind, id, act) {
     const r = await dialog({ title: 'Rename', value: it.name, ok: 'Save' });
     if (!r?.value) return;
     it.name = r.value;
+    if (it.fileId) renameFile(it.fileId, it.name).catch(console.error);
   } else {
-    const r = await dialog({ title: 'Delete?', message: `"${it.name}" will be deleted.`, ok: 'Delete', danger: true });
+    const r = await dialog({ title: 'Delete?', message: `"${it.name}" will be moved to the trash in your Google Drive.`, ok: 'Delete', danger: true });
     if (!r) return;
     list.splice(list.indexOf(it), 1);
+    if (it.fileId) trashFile(it.fileId).catch(console.error);
   }
   route(); save(p);
 }
@@ -389,6 +432,9 @@ async function route() {
   }
   const tab = TABS.some((t) => t[0] === m[2]) ? m[2] : 'overview';
   const item = (tab === 'docs' || tab === 'data') && m[3] ? state.pdata[p.id][tab].find((x) => x.id === m[3]) : null;
+  if (item && !item.fileId) {
+    try { await ensureFile(p, tab, item); } catch (err) { console.error(err); await fileError(); location.hash = `#/project/${p.id}/${tab}`; return; }
+  }
   renderProject(p, tab, item);
 }
 window.addEventListener('hashchange', route);

@@ -1,5 +1,7 @@
 import { CONFIG } from './config.js';
 
+const SCOPES = 'openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
+
 let tokenClient = null;
 let accessToken = null;
 let expiresAt = 0;
@@ -14,7 +16,7 @@ function ensureClient() {
   if (tokenClient) return;
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: CONFIG.CLIENT_ID,
-    scope: CONFIG.SCOPES,
+    scope: SCOPES,
     callback: (resp) => {
       if (resp.error) return pending?.reject(new Error(resp.error));
       accessToken = resp.access_token;
