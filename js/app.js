@@ -1,16 +1,17 @@
 import { signIn } from './auth.js';
 import { readJson, writeJson, deleteFile } from './drive.js';
 import { mountDoc, mountSheet } from './editors.js';
-import { createFolder, createDoc, createSheet, loadDoc, saveDoc, loadSheet, saveSheet, renameFile, trashFile } from './google.js';
+import { createFolder, createDoc, createSheet, loadDoc, saveDoc, loadSheet, saveSheet, renameFile, trashFile, listFiles, downloadMedia, exportFile, uploadFile, createText, updateText, DOCX, XLSX } from './google.js';
+import { makeZip } from './zip.js';
 
 const app = document.getElementById('app');
 const FILE = 'projects.json';
-const state = { email: null, root: null, projects: [], pdata: {} };
+const state = { email: null, root: null, projects: [], pdata: {}, covers: {} };
 let active = null; // the open document / data editor
 document.addEventListener('visibilitychange', () => { if (document.hidden) active?.flush(); });
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documentation'], ['data', 'Data'], ['storage', 'Storage']];
 const COLS = [['todo', 'To Do'], ['progress', 'In Progress'], ['done', 'Done']];
-const blank = () => ({ tasks: [], docs: [], data: [], finish: '' });
+const blank = () => ({ tasks: [], docs: [], data: [], finish: '', archive: [] });
 const uid = () => crypto.randomUUID();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (iso) => {
@@ -25,12 +26,35 @@ const ICON = {
   down: svg('M6 4h12M12 4v13M7 12l5 5 5-5'),
   x: svg('M5 5l14 14M19 5L5 19'),
   arrow: svg('M20 12H4M10 6l-6 6 6 6'),
+  open: svg('M14 4h6v6M20 4L10 14M18 14v6H4V6h6'),
 };
 const DOTS = '<svg class="dots" viewBox="0 0 10 38" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="5" cy="19" r="5"/><circle cx="5" cy="33" r="5"/></svg>';
 const menuHtml = (cls, items) => `<div class="menu ${cls}" hidden>${items.map(([a, l, i, c]) =>
   `<button class="menu-item ${c || ''}" type="button" data-act="${a}"><span>${l}</span>${i}</button>`).join('')}</div>`;
 const PROJECT_MENU = [['rename', 'Rename', ICON.edit], ['download', 'Download', ICON.down], ['delete', 'Delete', ICON.x, 'danger']];
-const ITEM_MENU = [['rename', 'Rename', ICON.edit], ['delete', 'Delete', ICON.x, 'danger']];
+const itemMenu = (kind) => [['rename', 'Rename', ICON.edit], ['download', kind === 'docs' ? 'Download Word' : 'Download Excel', ICON.down],
+  ['open', kind === 'docs' ? 'Open in Docs' : 'Open in Sheets', ICON.open], ['delete', 'Delete', ICON.x, 'danger']];
+const STORE_MENU = [['download', 'Download', ICON.down], ['delete', 'Delete', ICON.x, 'danger']];
+const PALETTE = ['#c85555', '#c8844f', '#c8b24f', '#9cc850', '#56c85a', '#52c86e', '#52c8a6', '#52c0c8', '#52a8c8',
+  '#529bc8', '#5283c8', '#526dc8', '#5660c8', '#7452c8', '#9a52c8', '#c852c0', '#c85283'];
+const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>';
+const paletteHtml = `<div class="menu palette" hidden><div class="dots-grid">${PALETTE.map((c) => `<button class="cdot" type="button" data-pick="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<span class="cdot plus">${PLUS}<input type="color" data-cardcolor value="#52c8a5" aria-label="Custom color"></span></div><button class="add-img" type="button" data-addimg>Add image</button></div>`;
+const lum = (h) => { const n = parseInt(h.slice(1), 16), f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
+const safe = (n) => n.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'file';
+
+/* ---------- small helpers ---------- */
+let toastEl = null, toastTimer = null;
+function toast(msg, ms = 3500) {
+  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; document.body.append(toastEl); }
+  toastEl.textContent = msg; toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(() => { toastEl.hidden = true; }, ms);
+}
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 
 /* ---------- popup dialog ---------- */
 function dialog({ title, message = '', value = null, ok = 'OK', danger = false, extra = '' }) {
@@ -111,14 +135,56 @@ async function onSignIn(e) {
 /* ---------- projects list ---------- */
 function renderProjects() {
   const cards = state.projects.map((p) => `
-    <article class="card project-card" data-id="${p.id}" tabindex="0" role="link">
+    <article class="card project-card${p.color && lum(p.color) < 0.4 ? ' dark' : ''}" data-id="${p.id}" tabindex="0" role="link"${p.color ? ` style="background:${p.color}"` : ''}>
       <h2 class="card-title">${esc(p.name)}</h2>
       <button class="kebab" type="button" aria-label="Project options" data-kebab>${DOTS}</button>
       ${menuHtml('', PROJECT_MENU)}
       <p class="card-meta">Last modified: ${fmtDate(p.modified)}</p>
+      <button class="swatch-btn" type="button" aria-label="Card color" data-colorbtn style="background:${p.imageId ? '#fff' : p.color || '#c4c4c4'}"></button>
+      ${paletteHtml}
     </article>`).join('');
   app.innerHTML = `<section class="screen projects"><h1 class="page-title">PROJECTS</h1>
     <div class="card-grid">${cards}<button class="card new-card" type="button" data-new="project"><span class="card-title">New project</span></button></div></section>`;
+  state.projects.filter((p) => p.imageId).forEach((p) => {
+    const card = app.querySelector(`.project-card[data-id="${p.id}"]`);
+    const apply = (url) => {
+      if (!card) return;
+      card.classList.add('dark');
+      card.style.backgroundImage = `linear-gradient(rgba(20,28,40,.4), rgba(20,28,40,.4)), url(${url})`;
+      card.style.backgroundSize = 'cover'; card.style.backgroundPosition = 'center';
+    };
+    if (state.covers[p.imageId]) apply(state.covers[p.imageId]);
+    else downloadMedia(p.imageId).then((b) => { state.covers[p.imageId] = URL.createObjectURL(b); apply(state.covers[p.imageId]); }).catch(console.error);
+  });
+}
+function setProjectColor(p, color) {
+  const old = p.imageId;
+  p.color = color; delete p.imageId;
+  renderProjects(); save(null);
+  if (old) trashFile(old).catch(console.error);
+}
+function pickImage(p) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*';
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    toast('Uploading image…', 0);
+    try {
+      const bmp = await createImageBitmap(file), k = Math.min(1, 1000 / bmp.width);
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.85));
+      const id = await uploadFile(new File([blob], 'cover.jpg', { type: 'image/jpeg' }), await projectFolder(p));
+      const old = p.imageId;
+      p.imageId = id; delete p.color;
+      state.covers[id] = URL.createObjectURL(blob);
+      renderProjects(); save(null); toast('Image added');
+      if (old) trashFile(old).catch(console.error);
+    } catch (err) { console.error(err); toast('Could not add the image'); }
+  };
+  input.click();
 }
 
 async function createProject() {
@@ -138,12 +204,22 @@ async function renameProject(p) {
   save(p, false);
 }
 async function downloadProject(p) {
-  const data = state.pdata[p.id] ?? await readJson(`p-${p.id}.json`, blank());
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ project: p, data }, null, 2)], { type: 'application/json' }));
-  a.download = `${p.name.replace(/[^\w-]+/g, '_')}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Preparing the download…', 0);
+  try {
+    const d = state.pdata[p.id] ?? { ...blank(), ...(await readJson(`p-${p.id}.json`, blank())) };
+    const files = [{ name: 'Tasks.txt', blob: new Blob([tasksText(p, d)], { type: 'text/plain' }) }], used = new Set(['Tasks.txt']);
+    const add = (folder, name, ext, blob) => {
+      let n = `${folder}/${safe(name)}${ext}`, i = 2;
+      while (used.has(n)) n = `${folder}/${safe(name)} (${i++})${ext}`;
+      used.add(n); files.push({ name: n, blob });
+    };
+    for (const it of d.docs) if (it.fileId) { toast(`Exporting ${it.name}…`, 0); add('Documentation', it.name, '.docx', await exportFile(it.fileId, DOCX)); }
+    for (const it of d.data) if (it.fileId) { toast(`Exporting ${it.name}…`, 0); add('Data', it.name, '.xlsx', await exportFile(it.fileId, XLSX)); }
+    if (p.storageId) for (const f of await listFiles(p.storageId)) { toast(`Adding ${f.name}…`, 0); add('Storage', f.name, '', await downloadMedia(f.id)); }
+    toast('Creating the zip…', 0);
+    saveBlob(await makeZip(files), `${safe(p.name)}.zip`);
+    toast('Download ready');
+  } catch (err) { console.error(err); toast('Could not create the download'); }
 }
 async function deleteProject(p) {
   const r = await dialog({ title: 'Delete project?', message: `"${p.name}" and everything in it will be deleted. This cannot be undone.`, ok: 'Delete', danger: true });
@@ -160,7 +236,7 @@ async function deleteProject(p) {
 const listBody = (kind, label) => (p, d) => `<div class="list">
   <button class="item-new" type="button" data-new="${kind}">New ${label}</button>
   ${d[kind].map((i) => `<div class="item" data-kind="${kind}" data-id="${i.id}"><span>${esc(i.name)}</span>
-    <button class="kebab-i" type="button" aria-label="Options" data-kebab>${DOTS}</button>${menuHtml('small', ITEM_MENU)}</div>`).join('')}</div>`;
+    <button class="kebab-i" type="button" aria-label="Options" data-kebab>${DOTS}</button>${menuHtml('small', itemMenu(kind))}</div>`).join('')}</div>`;
 
 const BODY = {
   overview: (p, d) => `<h1 class="ov-title">${esc(p.name)}</h1>
@@ -194,6 +270,7 @@ function renderProject(p, tab, item = null) {
       </div></header>
     <div class="tab-body">${item ? '<div class="editor"></div>' : (tab === 'overview' ? '' : `<h1 class="ov-title">${esc(p.name)}</h1>`) + BODY[tab](p, d)}</div></section>`;
   if (tab === 'tasks') initDrag(p);
+  if (tab === 'storage') loadStorage(p);
   if (item) {
     const docs = tab === 'docs';
     active = (docs ? mountDoc : mountSheet)(app.querySelector('.editor'), item, {
@@ -252,6 +329,15 @@ async function ensureFile(p, kind, item) {
 async function itemAction(p, kind, id, act) {
   const list = state.pdata[p.id][kind];
   const it = list.find((x) => x.id === id);
+  if (act === 'open') { window.open(`https://docs.google.com/${kind === 'docs' ? 'document' : 'spreadsheets'}/d/${it.fileId}/edit`, '_blank'); return; }
+  if (act === 'download') {
+    toast('Preparing the download…', 0);
+    try {
+      saveBlob(await exportFile(it.fileId, kind === 'docs' ? DOCX : XLSX), `${safe(it.name)}${kind === 'docs' ? '.docx' : '.xlsx'}`);
+      toast('Download ready');
+    } catch (err) { console.error(err); toast('Could not download the file'); }
+    return;
+  }
   if (act === 'rename') {
     const r = await dialog({ title: 'Rename', value: it.name, ok: 'Save' });
     if (!r?.value) return;
@@ -265,6 +351,61 @@ async function itemAction(p, kind, id, act) {
   }
   route(); save(p);
 }
+
+/* ---------- storage ---------- */
+async function storageFolder(p) {
+  if (!p.storageId) { p.storageId = await createFolder('Storage', await projectFolder(p)); await save(null); }
+  return p.storageId;
+}
+async function loadStorage(p) {
+  if (!p.storageId) return;
+  const box = app.querySelector('.storage');
+  try {
+    const files = await listFiles(p.storageId);
+    if (!box || box !== app.querySelector('.storage')) return;
+    box.insertAdjacentHTML('beforeend', files.map((f) => `<div class="thumb" data-fid="${f.id}" data-name="${esc(f.name)}" data-link="${esc(f.webViewLink || '')}">
+      <img alt="" hidden><span class="ext">${esc((f.name.split('.').pop() || '').slice(0, 5))}</span><span class="tname">${esc(f.name)}</span>
+      <button class="kebab-i" type="button" aria-label="Options" data-kebab>${DOTS}</button>${menuHtml('small', STORE_MENU)}</div>`).join(''));
+    for (const f of files) {
+      if (!f.mimeType?.startsWith('image/') || Number(f.size) > 8e6) continue;
+      const th = box.querySelector(`.thumb[data-fid="${f.id}"]`);
+      if (!th) continue;
+      try {
+        const url = URL.createObjectURL(await downloadMedia(f.id));
+        const img = th.querySelector('img');
+        img.src = url; img.hidden = false; th.querySelector('.ext').hidden = true;
+      } catch (e) { console.error(e); }
+    }
+  } catch (err) { console.error(err); toast('Could not load the files'); }
+}
+function addStorage(p) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.multiple = true;
+  input.onchange = async () => {
+    const files = [...input.files];
+    try {
+      for (const [i, f] of files.entries()) {
+        if (f.size > 100 * 1024 * 1024) { toast(`${f.name} is over 100 MB and was skipped`); await new Promise((r) => setTimeout(r, 1800)); continue; }
+        toast(`Uploading ${f.name} (${i + 1}/${files.length})…`, 0);
+        await uploadFile(f, await storageFolder(p));
+      }
+      toast('Upload finished');
+    } catch (err) { console.error(err); toast('Upload failed'); }
+    route();
+  };
+  input.click();
+}
+async function storageAction(p, th, act) {
+  const id = th.dataset.fid, name = th.dataset.name;
+  if (act === 'download') {
+    toast(`Downloading ${name}…`, 0);
+    try { saveBlob(await downloadMedia(id), name); toast('Download ready'); } catch (err) { console.error(err); toast('Could not download the file'); }
+  } else {
+    const r = await dialog({ title: 'Delete file?', message: `"${name}" will be moved to the trash in your Google Drive.`, ok: 'Delete', danger: true });
+    if (!r) return;
+    trashFile(id).then(() => route()).catch(() => toast('Could not delete the file'));
+  }
+}
 async function editFinish(p) {
   const d = state.pdata[p.id];
   const r = await dialog({ title: 'Projected finish date', message: 'Format: 2027.03.01.', value: d.finish, ok: 'Save' });
@@ -274,11 +415,38 @@ async function editFinish(p) {
 }
 
 /* ---------- tasks ---------- */
+const taskTimers = {};
+function tasksText(p, d) {
+  const now = new Date(), two = (n) => String(n).padStart(2, '0');
+  const list = (st) => { const l = d.tasks.filter((x) => x.status === st); return l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none)'; };
+  const arch = (d.archive || []).length ? d.archive.map((x) => `- ${x.text}  (archived ${fmtDate(new Date(x.archivedAt).toISOString())})`).join('\n') : '(none)';
+  return [`${p.name.toUpperCase()} - TASKS`, `Updated: ${fmtDate(now.toISOString())} ${two(now.getHours())}:${two(now.getMinutes())}`, '',
+    'TO DO', list('todo'), '', 'IN PROGRESS', list('progress'), '', 'DONE', list('done'), '', 'DONE ARCHIVE', arch, ''].join('\n');
+}
+function syncTasks(p) {
+  clearTimeout(taskTimers[p.id]);
+  taskTimers[p.id] = setTimeout(async () => {
+    try {
+      const text = tasksText(p, state.pdata[p.id]);
+      if (p.tasksFileId) await updateText(p.tasksFileId, text);
+      else { p.tasksFileId = await createText(`${p.name} - Tasks.txt`, await projectFolder(p), text); await save(null); }
+    } catch (err) { console.error(err); }
+  }, 2000);
+}
+function archiveOverflow(d) {
+  for (;;) {
+    const done = d.tasks.filter((x) => x.status === 'done');
+    if (done.length <= 30) return;
+    const oldest = done.reduce((o, x) => ((x.doneAt || 0) < (o.doneAt || 0) ? x : o), done[0]);
+    d.tasks.splice(d.tasks.indexOf(oldest), 1);
+    (d.archive ||= []).push({ id: oldest.id, text: oldest.text, doneAt: oldest.doneAt || null, archivedAt: Date.now() });
+  }
+}
 async function newTask(p) {
   const r = await dialog({ title: 'New task', value: '', ok: 'Add' });
   if (!r?.value) return;
   state.pdata[p.id].tasks.push({ id: uid(), text: r.value, status: 'todo' });
-  route(); save(p);
+  route(); save(p); syncTasks(p);
 }
 async function editTask(p, id) {
   const tasks = state.pdata[p.id].tasks;
@@ -287,15 +455,18 @@ async function editTask(p, id) {
   if (!r) return;
   if (r.action === 'extra') tasks.splice(tasks.indexOf(t), 1);
   else if (r.value) t.text = r.value;
-  route(); save(p);
+  route(); save(p); syncTasks(p);
 }
 function moveTask(p, id, status, idx) {
-  const tasks = state.pdata[p.id].tasks;
+  const d = state.pdata[p.id], tasks = d.tasks;
   const t = tasks.splice(tasks.findIndex((x) => x.id === id), 1)[0];
+  if (status === 'done' && t.status !== 'done') t.doneAt = Date.now();
+  if (status !== 'done') delete t.doneAt;
   t.status = status;
   const ref = tasks.filter((x) => x.status === status)[idx];
   ref ? tasks.splice(tasks.indexOf(ref), 0, t) : tasks.push(t);
-  route(); save(p);
+  archiveOverflow(d);
+  route(); save(p); syncTasks(p);
 }
 
 // Drag and drop: mouse drags right away, touch needs a short press (so scrolling still works)
@@ -385,14 +556,27 @@ app.addEventListener('click', (e) => {
   const t = e.target;
   const kebab = t.closest('[data-kebab]');
   if (kebab) {
-    const menu = kebab.closest('.mhead, .project-card, .item').querySelector('.menu,.tabmenu');
+    const menu = kebab.closest('.mhead, .project-card, .item, .thumb').querySelector('.menu:not(.palette),.tabmenu');
     const wasHidden = menu.hidden;
     closeMenus();
     menu.hidden = !wasHidden;
     return;
   }
+  const cb = t.closest('[data-colorbtn]');
+  if (cb) {
+    const pal = cb.parentElement.querySelector('.palette');
+    const wasHidden = pal.hidden;
+    closeMenus();
+    pal.hidden = !wasHidden;
+    return;
+  }
+  if (t.closest('.palette') && t.closest('input')) return;
   const act = t.closest('[data-act]');
+  const pick = t.closest('[data-pick]'), addImg = t.closest('[data-addimg]');
+  const pcard = t.closest('.project-card');
   closeMenus();
+  if (pick) return setProjectColor(state.projects.find((x) => x.id === pcard.dataset.id), pick.dataset.pick);
+  if (addImg) return pickImage(state.projects.find((x) => x.id === pcard.dataset.id));
   if (t.closest('.menu') && !act) return;
   const ctx = t.closest('[data-id]');
   const pid = (location.hash.match(/^#\/project\/([^/]+)/) || [])[1];
@@ -403,14 +587,21 @@ app.addEventListener('click', (e) => {
     return { rename: renameProject, download: downloadProject, delete: deleteProject }[act.dataset.act](p);
   }
   if (act && ctx?.classList.contains('item')) return itemAction(proj, ctx.dataset.kind, ctx.dataset.id, act.dataset.act);
+  const th = t.closest('.thumb');
+  if (act && th) return storageAction(proj, th, act.dataset.act);
   const nw = t.closest('[data-new]')?.dataset.new;
   if (nw === 'project') return createProject();
   if (nw === 'tasks') return newTask(proj);
   if (nw === 'docs' || nw === 'data') return newItem(proj, nw);
-  if (nw === 'storage') return dialog({ title: 'Storage', message: 'File uploads are coming in the next step.' });
+  if (nw === 'storage') return addStorage(proj);
   if (t.closest('[data-finish]')) return editFinish(proj);
+  if (th) { if (th.dataset.link) window.open(th.dataset.link, '_blank'); return; }
   if (ctx?.classList.contains('item')) { location.hash = `#/project/${pid}/${ctx.dataset.kind}/${ctx.dataset.id}`; return; }
   if (ctx?.classList.contains('project-card')) location.hash = `#/project/${ctx.dataset.id}`;
+});
+app.addEventListener('change', (e) => {
+  const input = e.target.closest?.('[data-cardcolor]');
+  if (input) setProjectColor(state.projects.find((x) => x.id === input.closest('.project-card').dataset.id), input.value);
 });
 app.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList.contains('project-card')) location.hash = `#/project/${e.target.dataset.id}`;

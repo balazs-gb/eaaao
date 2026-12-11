@@ -173,3 +173,38 @@ export async function saveSheet(id, m) {
     ...Object.entries(m.rowh).map(([r, h]) => dim('ROWS', +r, +r + 1, h)),
   ]);
 }
+
+/* ---------------- Files: list, upload, download, export ---------------- */
+export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export async function listFiles(folderId) {
+  const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+  const fields = encodeURIComponent('files(id,name,mimeType,size,webViewLink)');
+  const res = await authFetch(`${D}/files?q=${q}&fields=${fields}&orderBy=createdTime%20desc&pageSize=200`);
+  return (await res.json()).files || [];
+}
+export const downloadMedia = async (id) => (await authFetch(`${D}/files/${id}?alt=media`)).blob();
+export const exportFile = async (id, mime) => (await authFetch(`${D}/files/${id}/export?mimeType=${encodeURIComponent(mime)}`)).blob();
+
+export async function uploadFile(file, parent) {
+  const type = file.type || 'application/octet-stream';
+  const meta = JSON.stringify({ name: file.name, parents: [parent] });
+  const init = await authFetch(`${U}/files?uploadType=resumable&fields=id`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type }, body: meta,
+  });
+  const loc = init.headers.get('Location');
+  if (loc) {
+    const res = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': type }, body: file });
+    if (!res.ok) throw new Error(`Upload ${res.status}`);
+    return (await res.json()).id;
+  }
+  const b = 'eaaao_b'; // fallback when the browser hides the upload address
+  const res = await authFetch(`${U}/files?uploadType=multipart&fields=id`, {
+    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` },
+    body: new Blob([`--${b}\r\nContent-Type: application/json\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, file, `\r\n--${b}--`]),
+  });
+  return (await res.json()).id;
+}
+export const createText = (name, parent, text) => createFile(name, 'text/plain', parent, { type: 'text/plain; charset=UTF-8', body: text });
+export const updateText = (id, text) => authFetch(`${U}/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'text/plain; charset=UTF-8' }, body: text });
