@@ -3,6 +3,7 @@ import { readJson, writeJson, deleteFile } from './drive.js';
 import { mountDoc, mountSheet } from './editors.js';
 import { createFolder, createDoc, createSheet, loadDoc, saveDoc, loadSheet, saveSheet, renameFile, trashFile, listFiles, downloadMedia, exportFile, uploadFile, createText, updateText, DOCX, XLSX } from './google.js';
 import { makeZip } from './zip.js';
+import { mountTimeline, zoomHtml, ymd } from './timeline.js';
 
 const app = document.getElementById('app');
 const FILE = 'projects.json';
@@ -11,7 +12,7 @@ let active = null; // the open document / data editor
 document.addEventListener('visibilitychange', () => { if (document.hidden) active?.flush(); });
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documentation'], ['data', 'Data'], ['storage', 'Storage']];
 const COLS = [['todo', 'To Do'], ['progress', 'In Progress'], ['done', 'Done']];
-const blank = () => ({ tasks: [], docs: [], data: [], finish: '', archive: [] });
+const blank = () => ({ tasks: [], docs: [], data: [], finish: '', archive: [], periods: [] });
 const uid = () => crypto.randomUUID();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (iso) => {
@@ -27,6 +28,7 @@ const ICON = {
   x: svg('M5 5l14 14M19 5L5 19'),
   arrow: svg('M20 12H4M10 6l-6 6 6 6'),
   open: svg('M14 4h6v6M20 4L10 14M18 14v6H4V6h6'),
+  lines: svg('M3 5h18M7 12h14M5 19h12'),
 };
 const DOTS = '<svg class="dots" viewBox="0 0 10 38" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="5" cy="19" r="5"/><circle cx="5" cy="33" r="5"/></svg>';
 const menuHtml = (cls, items) => `<div class="menu ${cls}" hidden>${items.map(([a, l, i, c]) =>
@@ -255,8 +257,10 @@ const BODY = {
   storage: () => `<div class="storage"><button class="add-tile" type="button" data-new="storage">Add New</button></div>`,
 };
 
-function renderProject(p, tab, item = null) {
+function renderProject(p, tab, item = null, view = null) {
   const d = state.pdata[p.id];
+  const isTL = tab === 'tasks' && view === 'timeline';
+  const headRow = tab === 'overview' ? '' : `<div class="head-row"><span>${isTL ? zoomHtml() : ''}</span><h1 class="ov-title">${esc(p.name)}</h1><span>${tab === 'tasks' ? `<a class="tl-btn" href="#/project/${p.id}/${isTL ? 'tasks' : 'timeline'}">Timeline ${ICON.lines}</a>` : ''}</span></div>`;
   const link = (k, l, cls) => `<a class="${cls}${k === tab ? ' active' : ''}" href="#/project/${p.id}/${k}">${l}</a>`;
   app.innerHTML = `<section class="screen project" data-tab="${tab}">
     <header class="phead">
@@ -264,13 +268,26 @@ function renderProject(p, tab, item = null) {
       <nav class="tabs">${TABS.map(([k, l]) => link(k, l, 'tab')).join('')}</nav>
       <div class="mhead">
         <div class="mtop"><a class="back-m" href="${tab === 'overview' ? '#' : `#/project/${p.id}/overview`}" aria-label="Back">${ICON.arrow}</a><span class="mname">${esc(p.name)}</span></div>
-        <div class="mbar"><h1 class="mtitle">${TABS.find((t) => t[0] === tab)[1].toUpperCase()}</h1>
+        <div class="mbar"><h1 class="mtitle">${isTL ? 'TIMELINE' : TABS.find((t) => t[0] === tab)[1].toUpperCase()}</h1>
         <button class="kebab-m" type="button" aria-label="Menu" data-kebab>${DOTS}</button></div>
         <div class="tabmenu" hidden>${TABS.map(([k, l]) => link(k, l, 'mi')).join('')}</div>
       </div></header>
-    <div class="tab-body">${item ? '<div class="editor"></div>' : (tab === 'overview' ? '' : `<h1 class="ov-title">${esc(p.name)}</h1>`) + BODY[tab](p, d)}</div></section>`;
+    <div class="tab-body">${item ? '<div class="editor"></div>' : headRow + (isTL ? '<div class="tl-host"></div>' : BODY[tab](p, d))}</div></section>`;
   if (tab === 'tasks') initDrag(p);
   if (tab === 'storage') loadStorage(p);
+  if (isTL) {
+    mountTimeline(app.querySelector('.tl-host'), app, d, {
+      error: (m) => toast(m),
+      addPeriod: (name, s, e) => { d.periods.push({ id: uid(), name, s, e }); route(); save(p); syncTasks(p); },
+      editPeriod: async (id) => {
+        const per = d.periods.find((x) => x.id === id);
+        const r = await dialog({ title: 'Timeline period', message: `${ymd(per.s)} - ${ymd(per.e)}`, value: per.name, ok: 'Save', extra: 'Delete' });
+        if (!r) return;
+        if (r.action === 'extra') d.periods.splice(d.periods.indexOf(per), 1); else if (r.value) per.name = r.value;
+        route(); save(p); syncTasks(p);
+      },
+    });
+  }
   if (item) {
     const docs = tab === 'docs';
     active = (docs ? mountDoc : mountSheet)(app.querySelector('.editor'), item, {
@@ -419,9 +436,10 @@ const taskTimers = {};
 function tasksText(p, d) {
   const now = new Date(), two = (n) => String(n).padStart(2, '0');
   const list = (st) => { const l = d.tasks.filter((x) => x.status === st); return l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none)'; };
+  const per = (d.periods || []).length ? d.periods.map((x) => `- ${x.name}  (${ymd(x.s)} - ${ymd(x.e)})`).join('\n') : '(none)';
   const arch = (d.archive || []).length ? d.archive.map((x) => `- ${x.text}  (archived ${fmtDate(new Date(x.archivedAt).toISOString())})`).join('\n') : '(none)';
   return [`${p.name.toUpperCase()} - TASKS`, `Updated: ${fmtDate(now.toISOString())} ${two(now.getHours())}:${two(now.getMinutes())}`, '',
-    'TO DO', list('todo'), '', 'IN PROGRESS', list('progress'), '', 'DONE', list('done'), '', 'DONE ARCHIVE', arch, ''].join('\n');
+    'TO DO', list('todo'), '', 'IN PROGRESS', list('progress'), '', 'DONE', list('done'), '', 'DONE ARCHIVE', arch, '', 'TIMELINE', per, ''].join('\n');
 }
 function syncTasks(p) {
   clearTimeout(taskTimers[p.id]);
@@ -432,6 +450,18 @@ function syncTasks(p) {
       else { p.tasksFileId = await createText(`${p.name} - Tasks.txt`, await projectFolder(p), text); await save(null); }
     } catch (err) { console.error(err); }
   }, 2000);
+}
+function normalizeTimes(d) {
+  let changed = false;
+  const now = Date.now();
+  for (const t of d.tasks) {
+    if (t.status === 'progress' && !t.startedAt) { t.startedAt = now; changed = true; }
+    if (t.status === 'done') {
+      if (!t.doneAt) { t.doneAt = now; changed = true; }
+      if (!t.startedAt) { t.startedAt = t.doneAt; changed = true; }
+    }
+  }
+  return changed;
 }
 function archiveOverflow(d) {
   for (;;) {
@@ -460,8 +490,12 @@ async function editTask(p, id) {
 function moveTask(p, id, status, idx) {
   const d = state.pdata[p.id], tasks = d.tasks;
   const t = tasks.splice(tasks.findIndex((x) => x.id === id), 1)[0];
-  if (status === 'done' && t.status !== 'done') t.doneAt = Date.now();
-  if (status !== 'done') delete t.doneAt;
+  const now = Date.now();
+  if (status !== t.status) {
+    if (status === 'todo') { delete t.startedAt; delete t.doneAt; }
+    else if (status === 'progress') { if (t.status === 'todo') t.startedAt = now; else t.startedAt ||= now; delete t.doneAt; }
+    else { t.startedAt ||= now; t.doneAt = now; }
+  }
   t.status = status;
   const ref = tasks.filter((x) => x.status === status)[idx];
   ref ? tasks.splice(tasks.indexOf(ref), 0, t) : tasks.push(t);
@@ -621,12 +655,14 @@ async function route() {
     console.error(err);
     return toSignIn('Could not load the project. Please sign in again.');
   }
-  const tab = TABS.some((t) => t[0] === m[2]) ? m[2] : 'overview';
+  const view = m[2] === 'timeline' ? 'timeline' : null;
+  const tab = view ? 'tasks' : TABS.some((t) => t[0] === m[2]) ? m[2] : 'overview';
   const item = (tab === 'docs' || tab === 'data') && m[3] ? state.pdata[p.id][tab].find((x) => x.id === m[3]) : null;
   if (item && !item.fileId) {
     try { await ensureFile(p, tab, item); } catch (err) { console.error(err); await fileError(); location.hash = `#/project/${p.id}/${tab}`; return; }
   }
-  renderProject(p, tab, item);
+  if (view && normalizeTimes(state.pdata[p.id])) save(p);
+  renderProject(p, tab, item, view);
 }
 window.addEventListener('hashchange', route);
 route();
