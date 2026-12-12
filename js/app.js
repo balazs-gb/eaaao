@@ -273,7 +273,7 @@ function renderProject(p, tab, item = null, view = null) {
         <div class="tabmenu" hidden>${TABS.map(([k, l]) => link(k, l, 'mi')).join('')}</div>
       </div></header>
     <div class="tab-body">${item ? '<div class="editor"></div>' : headRow + (isTL ? '<div class="tl-host"></div>' : BODY[tab](p, d))}</div></section>`;
-  if (tab === 'tasks') initDrag(p);
+  if (tab === 'tasks' && !isTL) initDrag(p);
   if (tab === 'storage') loadStorage(p);
   if (isTL) {
     mountTimeline(app.querySelector('.tl-host'), app, d, {
