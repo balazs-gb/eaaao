@@ -3,9 +3,11 @@ import { readJson, writeJson, deleteFile } from './drive.js';
 import { mountDoc, mountSheet } from './editors.js';
 import { createFolder, createDoc, createSheet, loadDoc, saveDoc, loadSheet, saveSheet, renameFile, trashFile, listFiles, downloadMedia, exportFile, uploadFile, createText, updateText, DOCX, XLSX } from './google.js';
 import { makeZip } from './zip.js';
+import { initDashes } from './dash.js';
 import { mountTimeline, zoomHtml, ymd } from './timeline.js';
 
 const app = document.getElementById('app');
+initDashes(app);
 const FILE = 'projects.json';
 const state = { email: null, root: null, projects: [], pdata: {}, covers: {} };
 let active = null; // the open document / data editor
@@ -43,6 +45,40 @@ const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12
 const paletteHtml = `<div class="menu palette" hidden><div class="dots-grid">${PALETTE.map((c) => `<button class="cdot" type="button" data-pick="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<span class="cdot plus">${PLUS}<input type="color" data-cardcolor value="#52c8a5" aria-label="Custom color"></span></div><button class="add-img" type="button" data-addimg>Add image</button></div>`;
 const lum = (h) => { const n = parseInt(h.slice(1), 16), f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
 const safe = (n) => n.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'file';
+
+/* ---------- theme: gradient pages, dark project pages, project accent color ---------- */
+const DEFAULT_ACCENT = '#4c51f3';
+const accentOf = (p) => p.color || p.imageColor || DEFAULT_ACCENT;
+function setTheme(kind, accent) {
+  document.body.classList.toggle('grad', kind === 'grad');
+  document.body.classList.toggle('proj', kind === 'proj');
+  document.documentElement.style.setProperty('--accent', accent || DEFAULT_ACCENT);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', kind === 'proj' ? '#242424' : '#4c51f3');
+}
+async function avgColor(blob) {
+  const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const x = c.getContext('2d');
+  x.drawImage(bmp, 0, 0, 16, 16);
+  const px = x.getImageData(0, 0, 16, 16).data;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
+  const n = px.length / 4, h = (v) => Math.round(v / n).toString(16).padStart(2, '0');
+  return `#${h(r)}${h(g)}${h(b)}`;
+}
+const coverPromises = {};
+const coverUrl = (id) => (state.covers[id] ? Promise.resolve(state.covers[id])
+  : (coverPromises[id] ||= downloadMedia(id).then((b) => (state.covers[id] = URL.createObjectURL(b)))));
+const colorJobs = new Set();
+async function fillImageColor(p) {
+  if (colorJobs.has(p.id)) return;
+  colorJobs.add(p.id);
+  try {
+    p.imageColor = await avgColor(await (await fetch(await coverUrl(p.imageId))).blob());
+    if (location.hash.includes(p.id)) document.documentElement.style.setProperty('--accent', accentOf(p));
+    save(null);
+  } catch (e) { console.error(e); }
+}
 
 /* ---------- small helpers ---------- */
 let toastEl = null, toastTimer = null;
@@ -107,6 +143,7 @@ async function save(p, withData = true) {
 
 /* ---------- sign in ---------- */
 function renderSignIn(msg = '') {
+  setTheme('grad');
   app.innerHTML = `<section class="screen signin">
     <div class="brand"><h1 class="logo">EAAAO</h1><p class="tagline">Everything Anywhere All At Once</p></div>
     <div class="signin-actions"><button class="btn-primary" id="signin" type="button">Sign in</button>
@@ -136,13 +173,14 @@ async function onSignIn(e) {
 
 /* ---------- projects list ---------- */
 function renderProjects() {
+  setTheme('grad');
   const cards = state.projects.map((p) => `
-    <article class="card project-card${p.color && lum(p.color) < 0.4 ? ' dark' : ''}" data-id="${p.id}" tabindex="0" role="link"${p.color ? ` style="background:${p.color}"` : ''}>
+    <article class="card project-card${p.color && lum(p.color) < 0.5 ? ' on' : ''}" data-id="${p.id}" tabindex="0" role="link"${p.color ? ` style="background:${p.color}"` : ''}>
       <h2 class="card-title">${esc(p.name)}</h2>
       <button class="kebab" type="button" aria-label="Project options" data-kebab>${DOTS}</button>
       ${menuHtml('', PROJECT_MENU)}
       <p class="card-meta">Last modified: ${fmtDate(p.modified)}</p>
-      <button class="swatch-btn" type="button" aria-label="Card color" data-colorbtn style="background:${p.imageId ? '#fff' : p.color || '#c4c4c4'}"></button>
+      <button class="swatch-btn" type="button" aria-label="Card color" data-colorbtn></button>
       ${paletteHtml}
     </article>`).join('');
   app.innerHTML = `<section class="screen projects"><h1 class="page-title">PROJECTS</h1>
@@ -151,17 +189,17 @@ function renderProjects() {
     const card = app.querySelector(`.project-card[data-id="${p.id}"]`);
     const apply = (url) => {
       if (!card) return;
-      card.classList.add('dark');
+      card.classList.add('on');
       card.style.backgroundImage = `linear-gradient(rgba(20,28,40,.4), rgba(20,28,40,.4)), url(${url})`;
       card.style.backgroundSize = 'cover'; card.style.backgroundPosition = 'center';
     };
-    if (state.covers[p.imageId]) apply(state.covers[p.imageId]);
-    else downloadMedia(p.imageId).then((b) => { state.covers[p.imageId] = URL.createObjectURL(b); apply(state.covers[p.imageId]); }).catch(console.error);
+    coverUrl(p.imageId).then(apply).catch(console.error);
+    if (!p.imageColor && !p.color) fillImageColor(p);
   });
 }
 function setProjectColor(p, color) {
   const old = p.imageId;
-  p.color = color; delete p.imageId;
+  p.color = color; delete p.imageId; delete p.imageColor;
   renderProjects(); save(null);
   if (old) trashFile(old).catch(console.error);
 }
@@ -180,6 +218,7 @@ function pickImage(p) {
       const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.85));
       const id = await uploadFile(new File([blob], 'cover.jpg', { type: 'image/jpeg' }), await projectFolder(p));
       const old = p.imageId;
+      p.imageColor = await avgColor(blob);
       p.imageId = id; delete p.color;
       state.covers[id] = URL.createObjectURL(blob);
       renderProjects(); save(null); toast('Image added');
@@ -258,6 +297,8 @@ const BODY = {
 };
 
 function renderProject(p, tab, item = null, view = null) {
+  setTheme('proj', accentOf(p));
+  if (p.imageId && !p.color && !p.imageColor) fillImageColor(p);
   const d = state.pdata[p.id];
   const isTL = tab === 'tasks' && view === 'timeline';
   const headRow = tab === 'overview' ? '' : `<div class="head-row"><span>${isTL ? zoomHtml() : ''}</span><h1 class="ov-title">${esc(p.name)}</h1><span>${tab === 'tasks' ? `<a class="tl-btn" href="#/project/${p.id}/${isTL ? 'tasks' : 'timeline'}">Timeline ${ICON.lines}</a>` : ''}</span></div>`;

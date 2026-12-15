@@ -111,17 +111,28 @@ export function mountDoc(root, item, hooks) {
     sizeInput.value = n;
     restore();
     const sel = getSelection();
-    if (sel.rangeCount && !sel.isCollapsed) {
+    if (sel.rangeCount && !sel.isCollapsed && page.contains(sel.anchorNode)) {
       document.execCommand('styleWithCSS', false, false);
       document.execCommand('fontSize', false, '7');
+      const made = [];
       page.querySelectorAll('font[size="7"]').forEach((f) => {
         const sp = document.createElement('span');
         sp.style.fontSize = `calc(${n} * var(--fk))`;
         sp.append(...f.childNodes);
         sp.querySelectorAll('[style*="font-size"]').forEach((x) => { x.style.fontSize = ''; });
         f.replaceWith(sp);
+        made.push(sp);
       });
-    } else page.style.setProperty('--fs', n);
+      if (made.length) { // keep the text selected so + / - can be pressed again
+        const r = document.createRange();
+        r.setStartBefore(made[0]); r.setEndAfter(made[made.length - 1]);
+        sel.removeAllRanges(); sel.addRange(r);
+        saved = r.cloneRange();
+      }
+    } else { // nothing selected: the whole document gets the new size
+      page.querySelectorAll('[style*="font-size"]').forEach((x) => { x.style.fontSize = ''; });
+      page.style.setProperty('--fs', n);
+    }
     s.touch();
   };
 
