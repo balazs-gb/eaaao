@@ -51,9 +51,9 @@ function entries(d) {
 export function mountTimeline(root, app, d, hooks) {
   root.innerHTML = `<form class="tl-add" autocomplete="off">
     <label class="g">Add new to the timeline: <input name="n" placeholder="Name"></label>
-    <label class="g">Start: <input class="md" name="s" placeholder="mm. dd."></label>
-    <label class="g">End: <input class="md" name="e" placeholder="mm. dd."></label>
-    <button type="submit">Let’s gooo</button></form>
+    <label class="g">Start: <input class="md" name="s" placeholder="mm. dd." inputmode="none"></label>
+    <label class="g">End: <input class="md" name="e" placeholder="mm. dd." inputmode="none"></label>
+    <button type="submit">Let’s gooo</button></form><div class="cal" hidden></div>
     <div class="tl"><div class="tl-ruler"><div class="tl-ruler-in"></div></div><div class="tl-scroll"><div class="tl-panel"></div></div></div>`;
   const tl = root.querySelector('.tl'), ruler = root.querySelector('.tl-ruler'), rulerIn = root.querySelector('.tl-ruler-in');
   const scroll = root.querySelector('.tl-scroll'), panel = root.querySelector('.tl-panel');
@@ -107,11 +107,64 @@ export function mountTimeline(root, app, d, hooks) {
     const b = e.target.closest('.tl-bar.custom');
     if (b) hooks.editPeriod(b.dataset.id);
   });
-  root.querySelector('.tl-add').addEventListener('submit', (e) => {
+  // ---- calendar drop-down for the Start / End fields
+  const form = root.querySelector('.tl-add'), cal = root.querySelector('.cal');
+  const pad = (n) => String(n).padStart(2, '0');
+  let calFor = null, view = null;
+  function renderCal() {
+    const first = Date.UTC(view.y, view.m, 1) / DAY, lead = parts(first).wd;
+    const len = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
+    const chosen = calFor.dataset.day ? Number(calFor.dataset.day) : null;
+    let cells = '<span></span>'.repeat(lead);
+    for (let i = 0; i < len; i++) {
+      const n = first + i;
+      cells += `<button type="button" class="cd${n === today ? ' today' : ''}${n === chosen ? ' sel' : ''}" data-day="${n}">${i + 1}</button>`;
+    }
+    cal.innerHTML = `<div class="ch"><button type="button" data-nav="-1" aria-label="Previous month">‹</button><b>${MON[view.m]} ${view.y}</b><button type="button" data-nav="1" aria-label="Next month">›</button></div>
+      <div class="cw">${'MTWTFSS'.split('').map((x) => `<span>${x}</span>`).join('')}</div><div class="cg">${cells}</div>`;
+  }
+  function showCal(input) {
+    calFor = input;
+    const start = form.elements.s.dataset.day;
+    const p = parts(input.dataset.day ? Number(input.dataset.day) : input.name === 'e' && start ? Number(start) : today);
+    view = { y: p.y, m: p.m };
+    renderCal();
+    cal.hidden = false;
+    const r = input.getBoundingClientRect();
+    cal.style.left = `${Math.max(8, Math.min(r.left, innerWidth - cal.offsetWidth - 8))}px`;
+    cal.style.top = `${r.bottom + 6}px`;
+  }
+  form.addEventListener('focusin', (e) => { if (e.target.classList.contains('md')) showCal(e.target); });
+  form.addEventListener('click', (e) => { if (e.target.classList.contains('md') && cal.hidden) showCal(e.target); });
+  form.addEventListener('input', (e) => { if (e.target.classList.contains('md')) delete e.target.dataset.day; });
+  form.addEventListener('keydown', (e) => { if (e.key === 'Escape') cal.hidden = true; });
+  cal.addEventListener('mousedown', (e) => e.preventDefault()); // keep the field focused
+  cal.addEventListener('click', (e) => {
+    const nav = e.target.closest('[data-nav]'), day = e.target.closest('[data-day]');
+    if (nav) {
+      view.m += Number(nav.dataset.nav);
+      if (view.m < 0) { view.m = 11; view.y--; } else if (view.m > 11) { view.m = 0; view.y++; }
+      renderCal();
+    } else if (day) {
+      const n = Number(day.dataset.day), p = parts(n);
+      calFor.dataset.day = n;
+      calFor.value = `${pad(p.m + 1)}. ${pad(p.d)}.`;
+      cal.hidden = true;
+    }
+  });
+  const outside = (e) => {
+    if (!root.isConnected) return document.removeEventListener('pointerdown', outside);
+    if (!cal.contains(e.target) && !e.target.classList.contains('md')) cal.hidden = true;
+  };
+  document.addEventListener('pointerdown', outside);
+
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target.elements, name = f.n.value.trim();
-    const s = parseStart(f.s.value), en = parseEnd(f.e.value, s);
-    if (!name || s == null || en == null) return hooks.error('Enter a name and dates like 12. 19.');
+    const s = f.s.dataset.day ? Number(f.s.dataset.day) : parseStart(f.s.value);
+    const en = f.e.dataset.day ? Number(f.e.dataset.day) : parseEnd(f.e.value, s);
+    if (!name || s == null || en == null) return hooks.error('Enter a name and pick the dates');
+    if (en < s) return hooks.error('The end is before the start');
     hooks.addPeriod(name, s, en);
   });
   draw();

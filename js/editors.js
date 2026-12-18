@@ -88,7 +88,11 @@ export function mountDoc(root, item, hooks) {
   };
   const sync = () => {
     const sel = getSelection();
-    const el = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    if (!sel.rangeCount) return;
+    const rg = sel.getRangeAt(0);
+    let n = rg.startContainer; // the first piece of selected text decides which size is shown
+    if (n.nodeType === 1) { n = n.childNodes[rg.startOffset] || n; if (n.nodeType === 1) n = document.createTreeWalker(n, NodeFilter.SHOW_TEXT).nextNode() || n; }
+    const el = n.nodeType === 1 ? n : n.parentElement;
     if (!el || !page.contains(el)) return;
     const base = Number(page.style.getPropertyValue('--fs')) || 18;
     sizeInput.value = Math.round(parseFloat(getComputedStyle(el).fontSize) / parseFloat(getComputedStyle(page).fontSize) * base);

@@ -11,6 +11,7 @@ initDashes(app);
 const FILE = 'projects.json';
 const state = { email: null, root: null, projects: [], pdata: {}, covers: {} };
 let active = null; // the open document / data editor
+let lastDrag = 0; // time of the last project drag, so the click after a drag is ignored
 document.addEventListener('visibilitychange', () => { if (document.hidden) active?.flush(); });
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documentation'], ['data', 'Data'], ['storage', 'Storage']];
 const COLS = [['todo', 'To Do'], ['progress', 'In Progress'], ['done', 'Done']];
@@ -627,7 +628,7 @@ function initDrag(p) {
 /* ---------- clicks ---------- */
 const closeMenus = () => app.querySelectorAll('.menu,.tabmenu').forEach((m) => (m.hidden = true));
 app.addEventListener('click', (e) => {
-  if (!state.email) return;
+  if (!state.email || Date.now() - lastDrag < 400) return;
   const t = e.target;
   const kebab = t.closest('[data-kebab]');
   if (kebab) {
@@ -678,6 +679,81 @@ app.addEventListener('change', (e) => {
   const input = e.target.closest?.('[data-cardcolor]');
   if (input) setProjectColor(state.projects.find((x) => x.id === input.closest('.project-card').dataset.id), input.value);
 });
+/* ---------- reorder projects by dragging (mouse: drag; phone: press and hold) ---------- */
+app.addEventListener('contextmenu', (e) => { if (e.target.closest('.project-card')) e.preventDefault(); });
+app.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.project-card'), grid = card?.parentElement;
+  if (!card || !grid?.classList.contains('card-grid') || e.target.closest('button, .menu, input, label')) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const sx = e.clientX, sy = e.clientY, touch = e.pointerType === 'touch';
+  let x = sx, y = sy, drag = null, timer = null, scroller = null;
+
+  const update = () => {
+    if (!drag) return;
+    drag.ghost.style.left = `${x - drag.ox}px`;
+    drag.ghost.style.top = `${y - drag.oy}px`;
+    // the target is the slot (position of the original layout) nearest to the pointer, so moving the gap never changes the answer
+    const px = x + scrollX, py = y + scrollY;
+    let t = 0, bd = Infinity;
+    drag.slots.forEach((s, k) => { const dd = Math.hypot(px - s.cx, py - s.cy); if (dd < bd) { bd = dd; t = k; } });
+    const ref = [...grid.querySelectorAll('.project-card:not([hidden])')][t] || grid.querySelector('.new-card');
+    if (drag.gap.nextElementSibling !== ref) grid.insertBefore(drag.gap, ref);
+  };
+  const begin = () => {
+    const r = card.getBoundingClientRect();
+    const slots = [...grid.querySelectorAll('.project-card')].map((c) => {
+      const b = c.getBoundingClientRect();
+      return { cx: b.left + b.width / 2 + scrollX, cy: b.top + b.height / 2 + scrollY };
+    });
+    drag = { ox: sx - r.left, oy: sy - r.top, ghost: card.cloneNode(true), gap: document.createElement('div'), slots };
+    drag.ghost.classList.add('ghost');
+    drag.ghost.removeAttribute('data-id');
+    drag.ghost.style.width = `${r.width}px`;
+    drag.ghost.style.height = `${r.height}px`;
+    drag.gap.className = 'card-gap';
+    drag.gap.style.cssText = `width:${r.width}px;height:${r.height}px;border-radius:${getComputedStyle(card).borderTopLeftRadius}`;
+    document.body.append(drag.ghost);
+    card.after(drag.gap);
+    card.hidden = true;
+    navigator.vibrate?.(12);
+    document.body.classList.add('dragging');
+    scroller = setInterval(() => { scrollBy(0, y < 90 ? -14 : y > innerHeight - 90 ? 14 : 0); update(); }, 16);
+    update();
+  };
+  const cleanup = () => {
+    clearTimeout(timer); clearInterval(scroller);
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', finish);
+    removeEventListener('pointercancel', finish);
+    if (drag) {
+      drag.ghost.remove(); drag.gap.remove(); card.hidden = false;
+      document.body.classList.remove('dragging');
+      drag = null;
+    }
+  };
+  function move(ev) {
+    x = ev.clientX; y = ev.clientY;
+    if (drag) return update();
+    if (Math.hypot(x - sx, y - sy) > 8) { if (touch) cleanup(); else { clearTimeout(timer); begin(); } }
+  }
+  function finish(ev) {
+    if (!drag) { cleanup(); return; } // a plain click: the click handler opens the project
+    const ids = [...grid.children].map((c) => (c === drag.gap ? card.dataset.id : c.classList.contains('project-card') && !c.hidden ? c.dataset.id : null)).filter(Boolean);
+    const moved = Math.hypot(x - sx, y - sy) >= 10;
+    cleanup();
+    lastDrag = Date.now();
+    if (ev.type === 'pointercancel') return renderProjects();
+    if (!moved) { location.hash = `#/project/${card.dataset.id}`; return; }
+    if (ids.length === state.projects.length) state.projects = ids.map((id) => state.projects.find((p) => p.id === id));
+    renderProjects();
+    save(null);
+  }
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', finish);
+  addEventListener('pointercancel', finish);
+  if (touch) timer = setTimeout(begin, 300);
+});
+
 app.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList.contains('project-card')) location.hash = `#/project/${e.target.dataset.id}`;
 });

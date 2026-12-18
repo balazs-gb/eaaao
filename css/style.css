@@ -251,6 +251,21 @@ body.proj::before { content: ''; position: fixed; top: 0; left: 0; right: 0; z-i
 .btn-solid { box-shadow: inset 0 0 0 0.2rem var(--accent); }
 .tl-zoom::-webkit-slider-thumb { border: 0.15rem solid var(--navy); }
 
+/* ---- Project drag + calendar ---- */
+.project-card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.project-card.ghost { position: fixed; z-index: 300; margin: 0; transition: none; pointer-events: none; transform: rotate(-3deg); box-shadow: 0 1.4rem 3.2rem rgba(0, 0, 0, 0.4); }
+.card-gap { flex: none; border: 0.2rem dashed rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.1); }
+.cal { position: fixed; z-index: 120; width: 28rem; padding: 1.2rem; border-radius: 2rem; background: #fff; color: var(--navy); box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.35); }
+.cal[hidden] { display: none; }
+.ch { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8rem; font-size: 1.8rem; }
+.ch button { width: 3.2rem; height: 3.2rem; border-radius: 50%; font-size: 2.2rem; font-weight: 700; line-height: 1; }
+.ch button:hover, .cd:hover { background: color-mix(in srgb, var(--accent) 22%, #fff); }
+.cw, .cg { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.cw span { padding: 0.4rem 0; font-size: 1.2rem; font-weight: 700; opacity: 0.55; }
+.cd { height: 3.4rem; border-radius: 50%; font-size: 1.5rem; font-weight: 600; }
+.cd.today { box-shadow: inset 0 0 0 0.15rem var(--accent); }
+.cd.sel, .cd.sel:hover { background: var(--accent); color: #fff; }
+
 /* ---- Phone (your 390px designs: 1rem = 10 design px) ---- */
 @media (max-width: 900px) {
   html { font-size: min(calc(100vw / 39), 12.5px); --fk: 0.1rem; --sk: 0.08rem; }
