@@ -15,7 +15,7 @@ let lastDrag = 0; // time of the last project drag, so the click after a drag is
 document.addEventListener('visibilitychange', () => { if (document.hidden) active?.flush(); });
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documentation'], ['data', 'Data'], ['storage', 'Storage']];
 const COLS = [['todo', 'To Do'], ['progress', 'In Progress'], ['done', 'Done']];
-const blank = () => ({ tasks: [], docs: [], data: [], finish: '', archive: [], periods: [] });
+const blank = () => ({ tasks: [], docs: [], data: [], finish: '', archive: [], periods: [], notes: [], notesArchive: [] });
 const uid = () => crypto.randomUUID();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (iso) => {
@@ -32,6 +32,8 @@ const ICON = {
   arrow: svg('M20 12H4M10 6l-6 6 6 6'),
   open: svg('M14 4h6v6M20 4L10 14M18 14v6H4V6h6'),
   lines: svg('M3 5h18M7 12h14M5 19h12'),
+  plus: svg('M12 4v16M4 12h16'),
+  archive: svg('M3 4h18v4H3zM5 8v12h14V8M10 12h4'),
 };
 const DOTS = '<svg class="dots" viewBox="0 0 10 38" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="5" cy="19" r="5"/><circle cx="5" cy="33" r="5"/></svg>';
 const menuHtml = (cls, items) => `<div class="menu ${cls}" hidden>${items.map(([a, l, i, c]) =>
@@ -284,6 +286,8 @@ const BODY = {
   overview: (p, d) => `<h1 class="ov-title">${esc(p.name)}</h1>
     <div class="dates"><span>Start Date: ${fmtDate(p.created)}</span>
     <button class="date-btn" type="button" data-finish>Projected Finish Date: ${esc(d.finish || 'not set')}</button></div>
+    <div class="notes-head"><h2>Notes:</h2><button class="note-add" type="button" data-addnote aria-label="Add note">${ICON.plus}</button></div>
+    <div class="notes">${(d.notes || []).map((n) => `<div class="note${lum(accentOf(p)) >= 0.5 ? ' dk' : ''}" data-nid="${n.id}">${esc(n.text)}</div>`).join('')}</div>
     <div class="ongoing"><h2>Current ongoing tasks:</h2><div class="chips">
       ${d.tasks.filter((t) => t.status === 'progress').map((t) => `<a class="chip" href="#/project/${p.id}/tasks">${esc(t.text)}</a>`).join('')}</div></div>
     <div class="lists">
@@ -479,9 +483,12 @@ function tasksText(p, d) {
   const now = new Date(), two = (n) => String(n).padStart(2, '0');
   const list = (st) => { const l = d.tasks.filter((x) => x.status === st); return l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none)'; };
   const per = (d.periods || []).length ? d.periods.map((x) => `- ${x.name}  (${ymd(x.s)} - ${ymd(x.e)})`).join('\n') : '(none)';
+  const indent = (t) => t.replace(/\n/g, '\n  ');
+  const notes = (d.notes || []).length ? d.notes.map((x) => `- ${indent(x.text)}`).join('\n') : '(none)';
+  const narch = (d.notesArchive || []).length ? d.notesArchive.map((x) => `- ${indent(x.text)}  (archived ${fmtDate(new Date(x.archivedAt).toISOString())})`).join('\n') : '(none)';
   const arch = (d.archive || []).length ? d.archive.map((x) => `- ${x.text}  (archived ${fmtDate(new Date(x.archivedAt).toISOString())})`).join('\n') : '(none)';
   return [`${p.name.toUpperCase()} - TASKS`, `Updated: ${fmtDate(now.toISOString())} ${two(now.getHours())}:${two(now.getMinutes())}`, '',
-    'TO DO', list('todo'), '', 'IN PROGRESS', list('progress'), '', 'DONE', list('done'), '', 'DONE ARCHIVE', arch, '', 'TIMELINE', per, ''].join('\n');
+    'TO DO', list('todo'), '', 'IN PROGRESS', list('progress'), '', 'DONE', list('done'), '', 'DONE ARCHIVE', arch, '', 'TIMELINE', per, '', 'NOTES', notes, '', 'NOTES ARCHIVE', narch, ''].join('\n');
 }
 function syncTasks(p) {
   clearTimeout(taskTimers[p.id]);
@@ -670,6 +677,7 @@ app.addEventListener('click', (e) => {
   if (nw === 'tasks') return newTask(proj);
   if (nw === 'docs' || nw === 'data') return newItem(proj, nw);
   if (nw === 'storage') return addStorage(proj);
+  if (t.closest('[data-addnote]')) return addNote(proj);
   if (t.closest('[data-finish]')) return editFinish(proj);
   if (th) { if (th.dataset.link) window.open(th.dataset.link, '_blank'); return; }
   if (ctx?.classList.contains('item')) { location.hash = `#/project/${pid}/${ctx.dataset.kind}/${ctx.dataset.id}`; return; }
@@ -679,6 +687,146 @@ app.addEventListener('change', (e) => {
   const input = e.target.closest?.('[data-cardcolor]');
   if (input) setProjectColor(state.projects.find((x) => x.id === input.closest('.project-card').dataset.id), input.value);
 });
+/* ---------- sticky notes (Overview): click to edit, drag to reorder, right-click for Archive / Delete ---------- */
+let lastTouchAt = 0;
+let noteMenu = null;
+const NOTE_MENU = [['archive', 'Archive', ICON.archive], ['delete', 'Delete', ICON.x, 'danger']];
+const curProject = () => state.projects.find((x) => x.id === (location.hash.match(/^#\/project\/([^/]+)/) || [])[1]);
+
+async function addNote(p) {
+  const id = uid();
+  state.pdata[p.id].notes.push({ id, text: '' });
+  await route();
+  const el = app.querySelector(`.note[data-nid="${id}"]`);
+  if (el) startNoteEdit(el);
+}
+function startNoteEdit(el) {
+  const p = curProject(), d = p && state.pdata[p.id], n = d?.notes.find((x) => x.id === el.dataset.nid);
+  if (!n || el.classList.contains('editing')) return;
+  const before = n.text;
+  el.contentEditable = 'plaintext-only';
+  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.classList.add('editing');
+  el.focus();
+  const r = document.createRange();
+  r.selectNodeContents(el); r.collapse(false);
+  const sel = getSelection();
+  sel.removeAllRanges(); sel.addRange(r);
+  let cancelled = false;
+  const finish = () => {
+    el.removeEventListener('blur', finish); el.removeEventListener('keydown', onKey);
+    el.contentEditable = 'false'; el.classList.remove('editing');
+    const text = cancelled ? before : el.innerText.replace(/\s+$/, '');
+    if (!text) {
+      if (!before) { d.notes.splice(d.notes.indexOf(n), 1); route(); } else el.textContent = before; // an empty new note is dropped
+      return;
+    }
+    el.textContent = text;
+    if (text !== before) { n.text = text; save(p); syncTasks(p); }
+  };
+  const onKey = (e) => { if (e.key === 'Escape') { cancelled = true; el.blur(); } };
+  el.addEventListener('blur', finish);
+  el.addEventListener('keydown', onKey);
+}
+const closeNoteMenu = () => { noteMenu?.remove(); noteMenu = null; };
+function openNoteMenu(id, x, y) {
+  closeNoteMenu();
+  const t = document.createElement('template');
+  t.innerHTML = menuHtml('small nmenu', NOTE_MENU).trim();
+  const m = t.content.firstElementChild;
+  m.hidden = false;
+  m.style.left = `${Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 240))}px`;
+  m.style.top = `${Math.max(8, Math.min(y, innerHeight - 160))}px`;
+  document.body.append(m);
+  noteMenu = m;
+  m.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    closeNoteMenu();
+    const p = curProject(), d = state.pdata[p.id], i = d.notes.findIndex((n) => n.id === id);
+    if (i < 0) return;
+    const [n] = d.notes.splice(i, 1);
+    if (act === 'archive') (d.notesArchive ||= []).push({ id: n.id, text: n.text, archivedAt: Date.now() });
+    route(); save(p); syncTasks(p);
+  });
+  const off = (e) => { if (!m.contains(e.target)) { closeNoteMenu(); document.removeEventListener('pointerdown', off, true); } };
+  document.addEventListener('pointerdown', off, true);
+}
+app.addEventListener('contextmenu', (e) => {
+  const note = e.target.closest('.note');
+  if (!note || note.classList.contains('editing')) return;
+  e.preventDefault();
+  if (Date.now() - lastTouchAt < 2500) return; // on a phone press-and-hold is handled below
+  openNoteMenu(note.dataset.nid, e.clientX, e.clientY);
+});
+app.addEventListener('pointerdown', (e) => {
+  const note = e.target.closest('.note'), box = note?.parentElement;
+  if (!note || !box?.classList.contains('notes') || note.classList.contains('editing')) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const sx = e.clientX, sy = e.clientY, touch = e.pointerType === 'touch', t0 = Date.now();
+  if (touch) lastTouchAt = t0;
+  let x = sx, y = sy, drag = null, timer = null, scroller = null;
+
+  const update = () => {
+    if (!drag) return;
+    drag.ghost.style.left = `${x - drag.ox}px`;
+    drag.ghost.style.top = `${y - drag.oy}px`;
+    const over = document.elementFromPoint(x, y)?.closest('.note');
+    if (!over || over === drag.gap || over.parentElement !== box) return;
+    const r = over.getBoundingClientRect(), single = box.clientWidth < r.width * 1.6; // one column on a phone
+    const before = single ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
+    const ref = before ? over : over.nextElementSibling;
+    if (ref !== drag.gap && drag.gap.nextElementSibling !== ref) box.insertBefore(drag.gap, ref);
+  };
+  const begin = () => {
+    const r = note.getBoundingClientRect();
+    drag = { ox: sx - r.left, oy: sy - r.top, ghost: note.cloneNode(true), gap: document.createElement('div') };
+    drag.ghost.classList.add('ghost');
+    drag.ghost.style.width = `${r.width}px`;
+    drag.gap.className = 'note-gap';
+    drag.gap.style.cssText = `width:${r.width}px;height:${r.height}px`;
+    document.body.append(drag.ghost);
+    note.after(drag.gap);
+    note.hidden = true;
+    navigator.vibrate?.(12);
+    document.body.classList.add('dragging');
+    scroller = setInterval(() => { scrollBy(0, y < 90 ? -14 : y > innerHeight - 90 ? 14 : 0); update(); }, 16);
+    update();
+  };
+  const cleanup = () => {
+    clearTimeout(timer); clearInterval(scroller);
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', finish);
+    removeEventListener('pointercancel', finish);
+    if (drag) {
+      drag.ghost.remove(); drag.gap.remove(); note.hidden = false;
+      document.body.classList.remove('dragging');
+      drag = null;
+    }
+  };
+  function move(ev) {
+    x = ev.clientX; y = ev.clientY;
+    if (drag) return update();
+    if (Math.hypot(x - sx, y - sy) > 8) { if (touch) cleanup(); else { clearTimeout(timer); begin(); } }
+  }
+  function finish(ev) {
+    if (!drag) { cleanup(); if (ev.type === 'pointerup') startNoteEdit(note); return; } // a plain click edits the note
+    const ids = [...box.children].map((c) => (c === drag.gap ? note.dataset.nid : c.classList.contains('note') && !c.hidden ? c.dataset.nid : null)).filter(Boolean);
+    const moved = Math.hypot(x - sx, y - sy) >= 10, held = Date.now() - t0;
+    cleanup();
+    lastDrag = Date.now();
+    if (ev.type === 'pointercancel') return route();
+    if (!moved) { if (touch && held > 650) openNoteMenu(note.dataset.nid, x, y); else startNoteEdit(note); return; }
+    const p = curProject(), d = state.pdata[p.id];
+    if (ids.length === d.notes.length) { d.notes = ids.map((id) => d.notes.find((n) => n.id === id)); save(p); syncTasks(p); }
+    route();
+  }
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', finish);
+  addEventListener('pointercancel', finish);
+  if (touch) timer = setTimeout(begin, 300);
+});
+
 /* ---------- reorder projects by dragging (mouse: drag; phone: press and hold) ---------- */
 app.addEventListener('contextmenu', (e) => { if (e.target.closest('.project-card')) e.preventDefault(); });
 app.addEventListener('pointerdown', (e) => {

@@ -266,6 +266,21 @@ body.proj::before { content: ''; position: fixed; top: 0; left: 0; right: 0; z-i
 .cd.today { box-shadow: inset 0 0 0 0.15rem var(--accent); }
 .cd.sel, .cd.sel:hover { background: var(--accent); color: #fff; }
 
+/* ---- Sticky notes ---- */
+.notes-head { display: flex; align-items: center; gap: 1.6rem; margin: 6.2rem 0 2.9rem 1rem; }
+.notes-head h2 { margin: 0; font-size: 3rem; font-weight: 700; line-height: 3.3rem; }
+.note-add { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; color: var(--accent); }
+.note-add .ico { width: 2.8rem; height: 2.8rem; stroke-width: 4; }
+.notes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3.8rem; }
+.note { width: 22.1rem; min-height: 7.8rem; padding: 1rem 1.7rem 2.4rem; border-radius: 0 3rem 0 0; background: var(--accent); color: #fff; font-size: 1.7rem; font-weight: 700; line-height: 2.2rem; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.note.dk { color: #181818; }
+.note.editing { cursor: text; user-select: text; -webkit-user-select: text; outline: 0.2rem solid rgba(255, 255, 255, 0.75); outline-offset: -0.6rem; }
+.note.editing:empty::before { content: 'Write something…'; opacity: 0.6; }
+.note.ghost { position: fixed; z-index: 300; margin: 0; pointer-events: none; transform: rotate(-3deg); box-shadow: 0 1.4rem 3.2rem rgba(0, 0, 0, 0.4); }
+.note-gap { flex: none; border-radius: 0 3rem 0 0; border: 0.2rem dashed color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.notes + .ongoing { margin-top: 6.5rem; }
+.menu.nmenu { position: fixed; right: auto; z-index: 250; }
+
 /* ---- Phone (your 390px designs: 1rem = 10 design px) ---- */
 @media (max-width: 900px) {
   html { font-size: min(calc(100vw / 39), 12.5px); --fk: 0.1rem; --sk: 0.08rem; }
@@ -373,6 +388,11 @@ body.proj::before { content: ''; position: fixed; top: 0; left: 0; right: 0; z-i
   .tl-scroll { border-radius: 0; }
   .board { margin-top: 3.4rem; }
   [data-tab=tasks] .tab-body { padding: 2rem 3.3rem 6rem !important; }
+  .notes-head { margin: 5.6rem 0 2.5rem 1.5rem; }
+  .notes-head h2 { font-size: 2.8rem; }
+  .notes { flex-direction: column; flex-wrap: nowrap; gap: 3.1rem; }
+  .note { width: 100%; line-height: 2.4rem; }
+  .notes + .ongoing { margin-top: 7rem; }
   .dialog { width: 34rem; padding: 2.4rem; border-radius: 2.4rem; }
   .dialog h2 { font-size: 2.4rem; }
   .dialog p { font-size: 1.6rem; }
